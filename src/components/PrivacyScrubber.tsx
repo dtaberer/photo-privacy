@@ -172,7 +172,10 @@ export function PrivacyScrubber() {
     }
   }, [platesOn, plateConf, setPerfPlates]);
 
-  const onRefreshHandler = useCallback(async () => {
+  // null means this image has never been scrubbed. Zero matches is a valid cache.
+  const scanned = useRef<{ plates: boolean; faces: boolean } | null>(null);
+
+  const scrub = async (plates: boolean, faces: boolean, refresh: boolean) => {
     const img = imgRef?.current;
     const cvs = canvasRef.current;
 
@@ -187,12 +190,26 @@ export function PrivacyScrubber() {
         requestAnimationFrame(() => resolve())
       );
       cvs.getContext("2d")?.clearRect(0, 0, cvs.width, cvs.height);
-      if (platesOn) await plateRef.current?.run();
-      void plateRedactorRef.current?.prefillFromDetections(
-        plateRef.current?.getDetections?.() ?? []
-      );
-      if (facesOn) {
-        await faceRef.current?.run();
+      const cache = (scanned.current ??= { plates: false, faces: false });
+      // Plate rendering clears the shared canvas, so always restore faces last.
+      if (plates && plateRef.current) {
+        if (refresh || !cache.plates) {
+          await plateRef.current.run();
+          cache.plates = true;
+          void plateRedactorRef.current?.prefillFromDetections(
+            plateRef.current?.getDetections?.() ?? []
+          );
+        } else {
+          await plateRef.current.redraw();
+        }
+      }
+      if (faces && faceRef.current) {
+        if (refresh || !cache.faces) {
+          await faceRef.current.run();
+          cache.faces = true;
+        } else {
+          await faceRef.current.redraw();
+        }
       }
       if (import.meta.env.DEV) {
         setSnapshot({
@@ -208,7 +225,19 @@ export function PrivacyScrubber() {
       setBusy(false);
       setCanvasVisible(true);
     }
-  }, [facesOn, platesOn]);
+  };
+
+  const onRefreshHandler = () => scrub(platesOn, facesOn, true);
+
+  function toggleDetector(kind: "plates" | "faces", enabled: boolean) {
+    const plates = kind === "plates" ? enabled : platesOn;
+    const faces = kind === "faces" ? enabled : facesOn;
+    if (kind === "plates") setPlatesOn(enabled);
+    else setFacesOn(enabled);
+    if (enabled && scanned.current && !scanned.current[kind]) {
+      void scrub(plates, faces, false);
+    }
+  }
 
   const badgeList = useMemo(
     () => ["SIMD", "1 Thread", "On-Device"] as const,
@@ -226,6 +255,7 @@ export function PrivacyScrubber() {
   }, []);
 
   const resetDetections = useCallback(() => {
+    scanned.current = null;
     faceRef.current?.reset?.();
     plateRef.current?.reset?.();
     setPerfFaces(PERFORMANCE_REPORT_ZEROS);
@@ -378,7 +408,7 @@ export function PrivacyScrubber() {
                       id="sw-plates"
                       label="Blur License Plates"
                       checked={platesOn}
-                      onChange={(e) => setPlatesOn(e.currentTarget.checked)}
+                      onChange={(e) => toggleDetector("plates", e.currentTarget.checked)}
                       {...(busy && { disabled: true })}
                     />
                     <span
@@ -407,7 +437,7 @@ export function PrivacyScrubber() {
                       id="sw-faces"
                       label="Blur Faces"
                       checked={facesOn}
-                      onChange={(e) => setFacesOn(e.currentTarget.checked)}
+                      onChange={(e) => toggleDetector("faces", e.currentTarget.checked)}
                       {...(busy && { disabled: true })}
                     />
                     <span

@@ -2,7 +2,7 @@ import React from "react";
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { within } from "@testing-library/react";
 import { PrivacyScrubber } from "../components/PrivacyScrubber"; // relative import = no alias issues
 
 // Mock BOTH possible helper locations (utils or old component files)
@@ -95,7 +95,7 @@ function getCallsSum(
 describe("PrivacyScrubber detection triggers", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("detects on image load; blur slider changes do NOT trigger detection; toggles do", async () => {
+  it("runs both enabled detectors on scrub", async () => {
     render(<PrivacyScrubber />);
 
     // Pick a file
@@ -149,50 +149,50 @@ describe("PrivacyScrubber detection triggers", () => {
       expect(faceCalls).toBeGreaterThanOrEqual(1);
     });
 
-    // Move Intensity slider → should NOT trigger new detection
-    const plateIntensity =
-      screen.queryByRole("slider", { name: /license plate.*intensity/i }) ??
-      screen.queryByRole("slider", { name: /plate.*intensity/i });
-    if (plateIntensity) {
-      await userEvent.type(plateIntensity, "{arrowright}{arrowright}");
-      await new Promise((r) => setTimeout(r, 50)); // allow rAF paints
-      const plateCalls = getCallsSum(
-        plateDetector,
-        "runLicensePlateBlurOnCanvas",
-        PlateComp,
-        "runLicensePlateBlurOnCanvas"
-      );
-      const faceCalls = getCallsSum(
-        faceDetector,
-        "runFaceBlurOnCanvas",
-        FaceComp,
-        "runFaceBlurOnCanvas"
-      );
-      expect(plateCalls).toBeGreaterThanOrEqual(1);
-      expect(faceCalls).toBeGreaterThanOrEqual(1);
-    }
-
-    // Toggle "Blur Faces" → SHOULD trigger face detection again
-    const faceSwitch = screen.queryByRole("switch", { name: /blur faces/i });
-    if (faceSwitch) {
-      const before = getCallsSum(
-        faceDetector,
-        "runFaceBlurOnCanvas",
-        FaceComp,
-        "runFaceBlurOnCanvas"
-      );
-      await act(async () => {
-        fireEvent.click(faceSwitch);
-      });
-      await waitFor(() => {
-        const after = getCallsSum(
-          faceDetector,
-          "runFaceBlurOnCanvas",
-          FaceComp,
-          "runFaceBlurOnCanvas"
-        );
-        expect(after).toBeGreaterThan(before);
-      });
-    }
+    const panel = screen.getByRole("group", { name: /license plate redaction/i });
+    const slider = within(panel).getByRole("slider", { name: /blur strength/i });
+    const plateRun = getSpy(PlateComp, "runLicensePlateBlurOnCanvas");
+    const faceRun = getSpy(FaceComp, "runFaceBlurOnCanvas");
+    vi.clearAllMocks();
+    fireEvent.change(slider, { target: { value: "31" } });
+    await act(async () => {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    });
+    expect(plateRun).not.toHaveBeenCalled();
+    expect(faceRun).not.toHaveBeenCalled();
   });
+
+  it.each(["Blur License Plates", "Blur Faces"])(
+    "runs %s on first enable after a scrub and reuses even an empty cache",
+    async (label) => {
+      render(<PrivacyScrubber />);
+      const toggle = screen.getByLabelText(label);
+      const scrub = screen.getByRole("button", { name: /scrub image/i });
+      const file = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+      const plates = getSpy(PlateComp, "runLicensePlateBlurOnCanvas");
+      const faces = getSpy(FaceComp, "runFaceBlurOnCanvas");
+      const [delayed, other] = label === "Blur Faces" ? [faces, plates] : [plates, faces];
+      fireEvent.click(toggle);
+      expect(toggle).not.toBeChecked();
+      for (const count of [1, 2]) {
+        fireEvent.change(file, {
+          target: { files: [new File(["x"], count + ".jpg", { type: "image/jpeg" })] },
+        });
+        fireEvent.load(await screen.findByRole("img"));
+        fireEvent.click(scrub);
+        await waitFor(() => expect(other).toHaveBeenCalledTimes(count));
+        await waitFor(() => expect(toggle).toBeEnabled());
+        expect(delayed).toHaveBeenCalledTimes(count - 1);
+        fireEvent.click(toggle);
+        await waitFor(() => expect(delayed).toHaveBeenCalledTimes(count));
+        await waitFor(() => expect(toggle).toBeEnabled());
+        expect(other).toHaveBeenCalledTimes(count);
+        fireEvent.click(toggle);
+        fireEvent.click(toggle);
+        expect(scrub).toBeEnabled();
+        expect(delayed).toHaveBeenCalledTimes(count);
+        fireEvent.click(toggle);
+      }
+    }
+  );
 });

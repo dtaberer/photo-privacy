@@ -384,7 +384,8 @@ export function blurPatchWithFeather(
   featherPx: number
 ) {
   const blurPx = Math.max(1, Math.round((strength0to100 / 100) * 40)); // 0..100 → ~1..40px
-  const m = Math.ceil(blurPx * 2 + Math.max(0, featherPx)); // margin big enough for kernel + feather
+  // Keep the blur kernel away from the transparent edges of the source patch.
+  const m = Math.ceil(3 * blurPx + Math.max(0, featherPx) + 2);
 
   const sx = Math.max(0, Math.floor(x - m));
   const sy = Math.max(0, Math.floor(y - m));
