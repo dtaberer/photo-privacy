@@ -1,3 +1,4 @@
+import Demo from "./Demo";
 import React from "react";
 import { Col, Card, Badge, Spinner } from "react-bootstrap";
 import { FaImage, FaBolt, FaMicrochip, FaLaptop } from "react-icons/fa";
@@ -16,8 +17,6 @@ interface PreviewProps {
   busy?: boolean;
   initialHeight?: number;
   headerRef?: React.RefObject<HTMLDivElement | null>;
-  onTryDemo?: () => void;
-  demoMode?: boolean;
 }
 
 const Preview: React.FC<PreviewProps> = ({
@@ -32,8 +31,6 @@ const Preview: React.FC<PreviewProps> = ({
   busy,
   initialHeight,
   headerRef,
-  onTryDemo,
-  demoMode,
 }) => {
   if (!imgRef) return <div>No image to preview.</div>;
 
@@ -72,26 +69,12 @@ const Preview: React.FC<PreviewProps> = ({
       >
         <Card.Header
           ref={headerRef as React.RefObject<HTMLDivElement>}
-          className="bg-light d-flex align-items-center justify-content-between"
+          className="bg-light d-flex flex-wrap gap-2 align-items-center justify-content-between"
         >
           <div className="d-flex align-items-center gap-2 text-muted">
             <FaImage className="text-muted" />
             <span className="fw-semibold">{title}</span>
-            {onTryDemo && !demoMode && (
-              <button
-                type="button"
-                className="btn btn-sm ms-2"
-                style={{
-                  backgroundColor: "#337ccc",
-                  borderColor: "#337ccc",
-                  color: "#fff",
-                }}
-                onClick={onTryDemo}
-                disabled={!!busy}
-              >
-                Demo
-              </button>
-            )}
+            <Demo disabled={busy} />
           </div>
 
           <div className="d-flex align-items-center gap-2">
@@ -134,9 +117,8 @@ const Preview: React.FC<PreviewProps> = ({
             <div className="position-absolute top-0 start-0 w-100 h-100 d-flex flex-column justify-content-start align-items-center text-center p-4 pt-5">
               <div className="mb-2 fw-semibold text-muted">No image loaded</div>
               <div className="text-muted mb-3" style={{ maxWidth: 520 }}>
-                Drag & drop on the right, paste from clipboard, or try the demo.
+                Drag & drop on the right, paste from clipboard, or watch the demo.
               </div>
-              {/* Empty-state demo button intentionally hidden; header contains the Demo button */}
             </div>
           )}
           {busy && (

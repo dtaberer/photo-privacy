@@ -12,7 +12,6 @@ import FaceBlur from "./FaceBlur";
 import ControlPanel from "./ControlPanel";
 import Preview from "./Preview";
 import ActionControls from "./ActionControls";
-import { useDemo, demoImage, StepStates, StepsEnum } from "./demo/useDemo";
 import { FileLoader } from "./FileLoader";
 import PlateRedactor, { PlateRedactorHandle } from "./PlateRedactor";
 import {
@@ -81,16 +80,6 @@ export function PrivacyScrubber() {
   const plateRef = useRef<BlurHandler<Box> | null>(null);
   const plateRedactorRef = useRef<PlateRedactorHandle | null>(null);
 
-  // In local dev, preload demo1 for visual context, but don't run detection until user clicks.
-  useEffect(() => {
-    const DEV =
-      (import.meta as unknown as { env?: Record<string, unknown> }).env?.DEV ===
-      true;
-    if (DEV && !previewUrl) {
-      setOrigName("demo.jpg");
-      setPreviewUrl(demoImage);
-    }
-  }, [previewUrl]);
 
   useEffect(() => {
     // Align preview placeholder height to right pane bottom on first load
@@ -189,7 +178,6 @@ export function PrivacyScrubber() {
   }, [platesOn, debPlateConf, setPerfPlates]);
 
   const onRefreshHandler = useCallback(async () => {
-    // Hide Face tooltip while processing runs
     const img = imgRef?.current;
     const cvs = canvasRef.current;
 
@@ -216,7 +204,6 @@ export function PrivacyScrubber() {
     } finally {
       setBusy(false);
       setCanvasVisible(true);
-      // No-op for Plate tooltip; it's shown on image load for the demo
     }
   }, [facesOn]);
 
@@ -242,29 +229,11 @@ export function PrivacyScrubber() {
     setPerfPlates(PERFORMANCE_REPORT_ZEROS);
   }, []);
 
-  const demo = useDemo({
-    previewUrl,
-    setPreviewUrl: (url: string) => setPreviewUrl(url),
-    setOrigName: (name: string) => setOrigName(name),
-    clearCanvas,
-    runDetection: onRefreshHandler,
-    imgRef,
-    setCanvasVisible,
-    setFacesOn,
-    setPlatesOn,
-    busy,
-    canvasVisible,
-    resetDetections,
-  });
-
-  const { resetDemo } = demo;
-
   const onFilePickHandler = useCallback(
     (file: File): void => {
       resetDetections();
       setCanvasVisible(false);
       clearCanvas();
-      resetDemo();
       const url = URL.createObjectURL(file);
       setOrigName(file.name);
       setPreviewUrl((old) => {
@@ -272,7 +241,7 @@ export function PrivacyScrubber() {
         return url;
       });
     },
-    [clearCanvas, resetDetections, resetDemo]
+    [clearCanvas, resetDetections]
   );
 
   const onDownloadHandler = useCallback(() => {
@@ -363,8 +332,6 @@ export function PrivacyScrubber() {
           busy={busy && !!previewUrl}
           initialHeight={initialPreviewHeight}
           headerRef={leftHeaderRef}
-          onTryDemo={demo.onTryDemo}
-          demoMode={demo.demoMode}
         />
         {USE_MANUAL_REDACTOR && previewUrl && (
           <PlateRedactor
@@ -393,8 +360,6 @@ export function PrivacyScrubber() {
                     onClickDownloadHandler={onDownloadHandler}
                     busy={busy && !!previewUrl}
                     disabled={!previewUrl || busy}
-                    onDemoStepNext={demo.onDemoStepNext}
-                    demoStepsArray={demo.demoStepsArray}
                   />
                 </div>
 
@@ -467,19 +432,6 @@ export function PrivacyScrubber() {
                     setThreshVal={setPlateConf}
                     featherVal={plateFeather}
                     setFeatherVal={setPlateFeather}
-                    onDemoStepNext={demo.onDemoStepNext}
-                    showDemoTextForBlur={
-                      demo.demoStepsArray[StepsEnum.PlateBlur] ===
-                      StepStates.Active
-                    }
-                    showDemoTextForFilter={
-                      demo.demoStepsArray[StepsEnum.PlateFilter] ===
-                      StepStates.Active
-                    }
-                    showDemoTextForFeather={
-                      demo.demoStepsArray[StepsEnum.PlateFeather] ===
-                      StepStates.Active
-                    }
                   />
                 )}
 
@@ -494,19 +446,6 @@ export function PrivacyScrubber() {
                     setThreshVal={setFaceConf}
                     featherVal={faceFeather}
                     setFeatherVal={setFaceFeather}
-                    onDemoStepNext={demo.onDemoStepNext}
-                    showDemoTextForBlur={
-                      demo.demoStepsArray[StepsEnum.FaceBlur] ===
-                      StepStates.Active
-                    }
-                    showDemoTextForFilter={
-                      demo.demoStepsArray[StepsEnum.FaceFilter] ===
-                      StepStates.Active
-                    }
-                    showDemoTextForFeather={
-                      demo.demoStepsArray[StepsEnum.FaceFeather] ===
-                      StepStates.Active
-                    }
                   />
                 )}
               </Card.Body>
