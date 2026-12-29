@@ -26,19 +26,20 @@ export default function Demo({ disabled = false }: { disabled?: boolean }) {
         show={open}
         onHide={() => setOpen(false)}
         aria-labelledby="walkthrough-title"
-        size="lg"
+        size="xl"
         centered
         scrollable
         animation={false}
       >
         <Modal.Header closeButton>
-          <Modal.Title id="walkthrough-title">Photo Privacy in 24 seconds</Modal.Title>
+          <Modal.Title id="walkthrough-title">Photo Privacy in 40 seconds</Modal.Title>
         </Modal.Header>
         <Modal.Body>
           {open && !failed && (
             <video
               className="w-100 rounded"
-              aria-label="How to redact a face and a number plate"
+              style={{ maxHeight: "70dvh", background: "#081523" }}
+              aria-label="How to redact faces and plates, adjust blur and select an area in Crowd mode"
               controls
               playsInline
               muted
@@ -51,13 +52,14 @@ export default function Demo({ disabled = false }: { disabled?: boolean }) {
           {failed && <p role="status">Video unavailable. Follow the steps below.</p>}
           <details open={failed || undefined} className="mt-2">
             <summary>Read the walkthrough</summary>
-            <p className="mt-2">
-              Drop a photo into the app or choose a file. Select Scrub Image
-              to detect faces and number plates. In the example, a face and
-              the plate beside it are blurred. Check for missed details and
-              adjust Blur Opacity. Compare the result with the original.
-              Only select Download when all sensitive details are obscured.
-            </p>
+            <ol className="mt-2">
+              <li>Choose a photo and select <strong>Scrub Image</strong>. The first street photo shows four faces and two plates blurred on your device.</li>
+              <li>Adjust <strong>Blur Strength</strong> and <strong>Edge Softness</strong> separately for faces and plates.</li>
+              <li>Choose <strong>Show boxes</strong>. Tap a face or plate box to reveal it. Tap again to restore the blur.</li>
+              <li>In <strong>Crowd mode</strong>, zoom in and choose <strong>Select area</strong>. Drag around the two fans. Check which detection centres fall inside the rectangle.</li>
+              <li>Choose <strong>Reveal inside</strong>. Two fans are visible and 30 remain blurred. Area actions apply across all pages and sizes of the selected type.</li>
+              <li>Check for missed faces and plates. Choose <strong>Download</strong>, review any visible IDs and confirm only if you intend to leave those details visible.</li>
+            </ol>
           </details>
         </Modal.Body>
       </Modal>
