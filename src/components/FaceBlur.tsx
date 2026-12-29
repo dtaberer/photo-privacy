@@ -149,11 +149,12 @@ export const FaceBlur = forwardRef<BlurHandler, FaceBlurProps>(
       if (
         !img ||
         !canvas ||
+        !canvas.getContext("2d") ||
         !img.complete ||
         img.naturalWidth === 0 ||
         img.naturalHeight === 0
       )
-        return;
+        return false;
       // Yield a frame so the busy spinner can render before heavy work
       await new Promise<void>((resolve) =>
         requestAnimationFrame(() => resolve())
@@ -186,6 +187,7 @@ export const FaceBlur = forwardRef<BlurHandler, FaceBlurProps>(
           });
         } catch {
           cache.current = [];
+          return false;
         }
 
         redraw();
@@ -203,7 +205,7 @@ export const FaceBlur = forwardRef<BlurHandler, FaceBlurProps>(
             total: t3 - t0,
           },
         });
-        return;
+        return true;
       }
 
       try {
@@ -251,7 +253,7 @@ export const FaceBlur = forwardRef<BlurHandler, FaceBlurProps>(
             total: t3 - t0,
           },
         });
-        return;
+        return true;
       } catch (e: unknown) {
         console.error("Failed to load ONNX model");
         console.error("Falling back to face-api.js");
@@ -276,7 +278,7 @@ export const FaceBlur = forwardRef<BlurHandler, FaceBlurProps>(
           total: 0,
           timings: { preprocess: 0, run: 0, post: 0, total: 0 },
         });
-        return;
+        return false;
       }
       const faceapi = faceapiMod;
 
@@ -310,7 +312,7 @@ export const FaceBlur = forwardRef<BlurHandler, FaceBlurProps>(
           total: 0,
           timings: { preprocess: 0, run: 0, post: 0, total: 0 },
         });
-        return;
+        return false;
       }
 
       const t1 = performance.now();
@@ -358,6 +360,7 @@ export const FaceBlur = forwardRef<BlurHandler, FaceBlurProps>(
           total: t3 - t0,
         },
       });
+      return true;
     }, [imgRef, canvasRef, FD, opts, redraw, confThresh]);
 
     useImperativeHandle(

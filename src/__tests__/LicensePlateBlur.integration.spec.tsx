@@ -136,7 +136,7 @@ describe("LicensePlateBlur integration", () => {
     );
 
     await act(async () => {
-      await handleRef.current?.run();
+      expect(await handleRef.current?.run()).toBe(true);
     });
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -160,5 +160,12 @@ describe("LicensePlateBlur integration", () => {
       handleRef.current?.reset();
     });
     expect(handleRef.current?.getDetections()).toHaveLength(0);
+    runMock.mockRejectedValueOnce(new Error("Scan failed"));
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect(await handleRef.current?.run()).toBe(false);
+    } finally {
+      log.mockRestore();
+    }
   });
 });

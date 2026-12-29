@@ -173,7 +173,21 @@ export function PrivacyScrubber() {
   }, [platesOn, plateConf, setPerfPlates]);
 
   // null means this image has never been scrubbed. Zero matches is a valid cache.
-  const scanned = useRef<{ plates: boolean; faces: boolean } | null>(null);
+  const [scanned, setScanned] = useState<{ plates: boolean; faces: boolean } | null>(null);
+  const failed = [
+    platesOn && scanned?.plates === false && "license plates",
+    facesOn && scanned?.faces === false && "faces",
+  ].filter(Boolean).join(" and ");
+
+  async function scan(detector: BlurHandler<Box> | null): Promise<boolean> {
+    try {
+      if (detector && await detector.run()) return true;
+    } catch (error) {
+      console.error("Detection failed", error);
+    }
+    detector?.reset?.();
+    return false;
+  }
 
   const scrub = async (plates: boolean, faces: boolean, refresh: boolean) => {
     const img = imgRef?.current;
@@ -190,27 +204,28 @@ export function PrivacyScrubber() {
         requestAnimationFrame(() => resolve())
       );
       cvs.getContext("2d")?.clearRect(0, 0, cvs.width, cvs.height);
-      const cache = (scanned.current ??= { plates: false, faces: false });
+      const cache = { ...(scanned ?? { plates: false, faces: false }) };
       // Plate rendering clears the shared canvas, so always restore faces last.
-      if (plates && plateRef.current) {
+      if (plates) {
         if (refresh || !cache.plates) {
-          await plateRef.current.run();
-          cache.plates = true;
+          cache.plates = await scan(plateRef.current);
+          if (!cache.plates) setPerfPlates(PERFORMANCE_REPORT_ZEROS);
           void plateRedactorRef.current?.prefillFromDetections(
-            plateRef.current?.getDetections?.() ?? []
+            cache.plates ? plateRef.current?.getDetections?.() ?? [] : []
           );
         } else {
-          await plateRef.current.redraw();
+          await plateRef.current?.redraw();
         }
       }
-      if (faces && faceRef.current) {
+      if (faces) {
         if (refresh || !cache.faces) {
-          await faceRef.current.run();
-          cache.faces = true;
+          cache.faces = await scan(faceRef.current);
+          if (!cache.faces) setPerfFaces(PERFORMANCE_REPORT_ZEROS);
         } else {
-          await faceRef.current.redraw();
+          await faceRef.current?.redraw();
         }
       }
+      setScanned(cache);
       if (import.meta.env.DEV) {
         setSnapshot({
           faces: faceRef.current?.getDetections?.() ?? [],
@@ -218,6 +233,7 @@ export function PrivacyScrubber() {
         });
       }
     } catch (e) {
+      setScanned({ plates: false, faces: false });
       console.log(
         `Detection error: ${e instanceof Error ? e.message : String(e)}`
       );
@@ -234,7 +250,7 @@ export function PrivacyScrubber() {
     const faces = kind === "faces" ? enabled : facesOn;
     if (kind === "plates") setPlatesOn(enabled);
     else setFacesOn(enabled);
-    if (enabled && scanned.current && !scanned.current[kind]) {
+    if (enabled && scanned && !scanned[kind]) {
       void scrub(plates, faces, false);
     }
   }
@@ -255,7 +271,7 @@ export function PrivacyScrubber() {
   }, []);
 
   const resetDetections = useCallback(() => {
-    scanned.current = null;
+    setScanned(null);
     faceRef.current?.reset?.();
     plateRef.current?.reset?.();
     setPerfFaces(PERFORMANCE_REPORT_ZEROS);
@@ -398,7 +414,13 @@ export function PrivacyScrubber() {
                     onClickDownloadHandler={onDownloadHandler}
                     busy={busy && !!previewUrl}
                     disabled={!previewUrl || busy}
+                    downloadDisabled={Boolean(failed)}
                   />
+                  {!busy && failed && (
+                    <p role="alert" className="mt-2 mb-0">
+                      Could not scan for {failed}. Select Scrub Image to retry.
+                    </p>
+                  )}
                 </div>
 
                 <div className="px-2 mb-3">

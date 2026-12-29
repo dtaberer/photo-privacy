@@ -19,12 +19,10 @@ vi.mock("../components/utils/face-blur-utils", () => ({
 vi.mock("../components/LicensePlateBlur", () => {
   const runLicensePlateBlurOnCanvas = vi
     .fn()
-    .mockResolvedValue({ count: 1 });
+    .mockResolvedValue(true);
   const Default = React.forwardRef((_props, ref) => {
     React.useImperativeHandle(ref, () => ({
-      run: async () => {
-        await runLicensePlateBlurOnCanvas();
-      },
+      run: runLicensePlateBlurOnCanvas,
       redraw: () => {},
       getDetections: () => [],
       reset: () => {},
@@ -37,12 +35,10 @@ vi.mock("../components/LicensePlateBlur", () => {
   };
 });
 vi.mock("../components/FaceBlur", () => {
-  const runFaceBlurOnCanvas = vi.fn().mockResolvedValue({ count: 2 });
+  const runFaceBlurOnCanvas = vi.fn().mockResolvedValue(true);
   const Default = React.forwardRef((_props, ref) => {
     React.useImperativeHandle(ref, () => ({
-      run: async () => {
-        await runFaceBlurOnCanvas();
-      },
+      run: runFaceBlurOnCanvas,
       redraw: () => {},
       getDetections: () => [],
       reset: () => {},
@@ -161,6 +157,35 @@ describe("PrivacyScrubber detection triggers", () => {
     expect(plateRun).not.toHaveBeenCalled();
     expect(faceRun).not.toHaveBeenCalled();
   });
+
+  it.each(["Blur License Plates", "Blur Faces"])(
+    "blocks download after a failed %s scan and retries on re-enable",
+    async (label) => {
+      render(<PrivacyScrubber />);
+      const toggle = screen.getByLabelText(label);
+      const download = screen.getByRole("button", { name: /download scrubbed/i });
+      const scrub = screen.getByRole("button", { name: /scrub image/i });
+      const run = label === "Blur Faces"
+        ? getSpy(FaceComp, "runFaceBlurOnCanvas")!
+        : getSpy(PlateComp, "runLicensePlateBlurOnCanvas")!;
+      run.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+      fireEvent.change(document.querySelector('input[type="file"]')!, {
+        target: { files: [new File(["x"], "retry.jpg", { type: "image/jpeg" })] },
+      });
+      fireEvent.load(await screen.findByRole("img"));
+      fireEvent.click(scrub);
+      await waitFor(() => expect(run).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(scrub).toBeEnabled());
+      fireEvent.click(scrub);
+      expect(await screen.findByRole("alert")).toHaveTextContent(/could not scan/i);
+      expect(download).toBeDisabled();
+      fireEvent.click(toggle);
+      fireEvent.click(toggle);
+      await waitFor(() => expect(run).toHaveBeenCalledTimes(3));
+      await waitFor(() => expect(download).toBeEnabled());
+      expect(screen.queryByRole("alert")).toBeNull();
+    }
+  );
 
   it.each(["Blur License Plates", "Blur Faces"])(
     "runs %s on first enable after a scrub and reuses even an empty cache",

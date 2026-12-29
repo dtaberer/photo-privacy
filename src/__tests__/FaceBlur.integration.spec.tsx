@@ -92,7 +92,7 @@ describe("FaceBlur component (real implementation)", () => {
     expect(handleRef.current).toBeDefined();
 
     await act(async () => {
-      await handleRef.current?.run();
+      expect(await handleRef.current?.run()).toBe(true);
     });
 
     expect(loadFaceModel).toHaveBeenCalledTimes(1);
@@ -215,7 +215,7 @@ describe("FaceBlur component (real implementation)", () => {
     );
 
     await act(async () => {
-      await handleRef.current?.run();
+      expect(await handleRef.current?.run()).toBe(true);
     });
 
     expect(detectSpy).toHaveBeenCalledTimes(1);
@@ -244,6 +244,9 @@ describe("FaceBlur component (real implementation)", () => {
       }
     }
 
+    detectSpy.mockRejectedValueOnce(new Error("Scan failed"));
+    expect(await handleRef.current?.run()).toBe(false);
+    expect(handleRef.current?.getDetections()).toEqual([]);
     delete (window as { FaceDetector?: unknown }).FaceDetector;
   });
 });
