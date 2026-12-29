@@ -186,6 +186,36 @@ describe("runtime/face-detect", () => {
     expect(createOrtSession).not.toHaveBeenCalled();
   });
 
+  it.each([true, false])(
+    "preserves decoded face scores and undoes letterboxing (channels first: %s)",
+    async (channelsFirst) => {
+      const { decodeYoloOutput } = await import("@/runtime/face-detect");
+      const n = 8400;
+      const data = new Float32Array(n * 5);
+      const set = (i: number, row: number[]) => {
+        row.forEach((v, k) => {
+          data[channelsFirst ? k * n + i : i * 5 + k] = v;
+        });
+      };
+      set(0, [93, 239, 84, 110, 0.88088]);
+      set(1, [300, 200, 80, 90, 0.65]);
+      set(2, [5, 110, 30, 40, 0.75]);
+      set(3, [200, 200, 80, 90, -0.0000001]);
+      const dims = channelsFirst ? [1, 5, n] : [1, n, 5];
+      const tensor = new FakeTensor("float32", data, dims) as unknown as Tensor;
+      const info = {
+        target: 640, scale: 0.5, padX: 0, padY: 100,
+        resizedW: 640, resizedH: 440,
+      };
+      const boxes = decodeYoloOutput(tensor, info, 1280, 880, 0.66);
+      expect(boxes).toEqual([
+        { x: 102, y: 168, w: 168, h: 220, score: Math.fround(0.88088) },
+        { x: 0, y: 0, w: 40, h: 60, score: 0.75 },
+      ]);
+      expect(decodeYoloOutput(tensor, info, 1280, 880, 0.89)).toEqual([]);
+    }
+  );
+
   it("decodes DFL tensors correctly", async () => {
     vi.doMock("onnxruntime-web", () => ({
       __esModule: true,

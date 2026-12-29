@@ -1,20 +1,13 @@
 import React from "react";
-import heroBubbles from "../assets/bubble-blower.jpg";
+import { FiShield, FiLock } from "react-icons/fi";
 
 export function Header() {
   return (
-    <div
-      className="pps-hero my-3"
-      style={{ backgroundImage: `url(${heroBubbles})` }}
-    >
-      <h1 className="display-5 fw-bold mt-2 mb-1">Photo Privacy Scrubber</h1>
-      <div>
-        <span className="pps-subtitle">
-          Redact Faces • Redact Plates • Strip EXIF • No Data Leaves Your
-          Browser!
-        </span>
-      </div>
-    </div>
+    <header className="studio-header">
+      <FiShield aria-hidden="true" />
+      <h1>Photo Privacy <span>Scrubber</span></h1>
+      <div><FiLock aria-hidden="true" /> On your device</div>
+    </header>
   );
 }
 

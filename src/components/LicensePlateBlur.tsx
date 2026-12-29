@@ -173,7 +173,7 @@ export const LicensePlateBlur = forwardRef<BlurHandler, LicensePlateBlurProps>(
         run,
         redraw,
         getDetections: () =>
-          boxes.map((b) => ({ x: b.x, y: b.y, w: b.w, h: b.h } as Box)),
+          boxes.map(({ x, y, w, h, conf }) => ({ x, y, w, h, score: conf })),
         getFilteredCount: (conf: number) =>
           filterByMinConf<BoxWithConf>(boxes, conf).length,
         reset: () => {

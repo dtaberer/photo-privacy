@@ -340,7 +340,7 @@ export function decodeYoloOutput(
   if (dims.length === 3) {
     const d1 = asNum(dims[1], "dims[1]");
     const d2 = asNum(dims[2], "dims[2]");
-    if (d2 >= 6 && d2 <= 64) {
+    if (d2 >= 5 && d2 <= 64) {
       N = d1;
       E = d2;
       order = "N_ATTR";
@@ -370,10 +370,33 @@ export function decodeYoloOutput(
   const boxes: FaceBox[] = [];
   const { scale, padX, padY, target } = info;
 
-  // If N matches common YOLO stride grids, treat outputs as raw predictions and decode
+  // Grid length alone cannot tell us whether the model already decoded its boxes.
   const strides = [8, 16, 32];
   const shapes = strides.map((s) => Math.round(target / s));
   const expectedN = shapes.reduce((acc, g) => acc + g * g, 0);
+  // yolov11n-face exports cx, cy, width, height and a probability.
+  // Applying sigmoid and stride offsets again distorts both scores and positions.
+  if (E === 5 && N === expectedN) {
+    const unit = FaceBlurConstants.FORCE_CENTER_NORM ? target : 1;
+    for (let i = 0; i < N; i++) {
+      const probability = read(i, 4);
+      if (!Number.isFinite(probability) || probability < threshold) continue;
+      const cx = read(i, 0) * unit;
+      const cy = read(i, 1) * unit;
+      const w = read(i, 2) * unit;
+      const h = read(i, 3) * unit;
+      if (![cx, cy, w, h].every(Number.isFinite) || w <= 0 || h <= 0) continue;
+      const x = clamp((cx - w / 2 - padX) / scale, 0, origW);
+      const y = clamp((cy - h / 2 - padY) / scale, 0, origH);
+      const right = clamp((cx + w / 2 - padX) / scale, 0, origW);
+      const bottom = clamp((cy + h / 2 - padY) / scale, 0, origH);
+      if (right - x > 1 && bottom - y > 1) {
+        boxes.push({ x, y, w: right - x, h: bottom - y, score: clamp(probability, 0, 1) });
+      }
+    }
+    return boxes;
+  }
+
   if (N === expectedN) {
     // Try DFL (YOLOv8/YOLOv11) first: E ≈ 4*reg_max + 1 + C (objectness + classes)
     const detectRegMax = (E: number): number | null => {
@@ -484,50 +507,14 @@ export function decodeYoloOutput(
             }
             if (conf < threshold) continue;
 
-            // Heuristic: some exports emit normalized global cx,cy,w,h in [0,1]
-            // Detect that pattern and decode accordingly to reduce duplicate boxes.
-            const inRange = (v: number, lo = -0.05, hi = 1.25) =>
-              v >= lo && v <= hi;
-            const normishCount =
-              (inRange(tx) ? 1 : 0) +
-              (inRange(ty) ? 1 : 0) +
-              (inRange(tw, -0.05, 1.6) ? 1 : 0) +
-              (inRange(th, -0.05, 1.6) ? 1 : 0);
-
-            let x0: number, y0: number, x1: number, y1: number;
-            if (
-              E === 5 &&
-              (FaceBlurConstants.FORCE_CENTER_NORM || normishCount >= 3)
-            ) {
-              // Treat as normalized global center-size
-              const cxg = tx * target;
-              const cyg = ty * target;
-              const wg = tw * target;
-              const hg = th * target;
-              x0 = (cxg - wg / 2 - padX) / scale;
-              y0 = (cyg - hg / 2 - padY) / scale;
-              x1 = (cxg + wg / 2 - padX) / scale;
-              y1 = (cyg + hg / 2 - padY) / scale;
-              if (__DEV__) {
-                // Log once per grid decode opportunity when we take the normalized path
-                if ((x === 0 && y === 0) || Math.random() < 0.002) {
-                  console.log(
-                    `[face-detect] center-size branch using normalized-xywh heuristic (order=${order}, N=${N}, E=${E})`
-                  );
-                }
-              }
-            } else {
-              // Default Ultralytics grid decode
-              const cx = (sigmoid(tx) * 2 - 0.5 + x) * stride;
-              const cy = (sigmoid(ty) * 2 - 0.5 + y) * stride;
-              const w = (sigmoid(tw) * 2) ** 2 * stride;
-              const h = (sigmoid(th) * 2) ** 2 * stride;
-
-              x0 = (cx - w / 2 - padX) / scale;
-              y0 = (cy - h / 2 - padY) / scale;
-              x1 = (cx + w / 2 - padX) / scale;
-              y1 = (cy + h / 2 - padY) / scale;
-            }
+            const cx = (sigmoid(tx) * 2 - 0.5 + x) * stride;
+            const cy = (sigmoid(ty) * 2 - 0.5 + y) * stride;
+            const w = (sigmoid(tw) * 2) ** 2 * stride;
+            const h = (sigmoid(th) * 2) ** 2 * stride;
+            const x0 = (cx - w / 2 - padX) / scale;
+            const y0 = (cy - h / 2 - padY) / scale;
+            const x1 = (cx + w / 2 - padX) / scale;
+            const y1 = (cy + h / 2 - padY) / scale;
 
             const bx0 = clamp(x0, 0, origW);
             const by0 = clamp(y0, 0, origH);

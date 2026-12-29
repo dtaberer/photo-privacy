@@ -52,6 +52,7 @@ export function FileLoader({
         </div>
         <Form.Control
           type="file"
+          id="studio-photo-input"
           accept="image/*"
           className="visually-hidden"
           disabled={busy}

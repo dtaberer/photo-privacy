@@ -41,4 +41,27 @@ describe("ControlPanel", () => {
     fireEvent.change(featherSlider!, { target: { value: "8" } });
     expect(setFeather).toHaveBeenCalledWith(8);
   });
+
+  it("steps values, honours limits and restores the panel defaults", () => {
+    const setBlurVal = vi.fn();
+    const setThreshVal = vi.fn();
+    const setFeatherVal = vi.fn();
+    render(<ControlPanel controlName="Facial Redaction"
+      defaults={{ BLUR_DENSITY: 40, CONFIDENCE_THRESHOLD: 0.35, FEATHER_PX: 1 }}
+      blurVal={80} confVal={0.42} featherVal={0}
+      {...{ setBlurVal, setThreshVal, setFeatherVal }} />);
+    const button = (name: RegExp) => screen.getByRole("button", { name });
+    expect(button(/increase blur strength/i)).toBeDisabled();
+    expect(button(/decrease edge softness/i)).toBeDisabled();
+    fireEvent.click(button(/decrease blur strength/i));
+    fireEvent.click(button(/increase confidence/i));
+    fireEvent.click(button(/increase edge softness/i));
+    expect(setBlurVal).toHaveBeenCalledWith(79);
+    expect(setThreshVal).toHaveBeenCalledWith(0.43);
+    expect(setFeatherVal).toHaveBeenCalledWith(1);
+    fireEvent.click(button(/reset facial redaction/i));
+    expect(setBlurVal).toHaveBeenLastCalledWith(40);
+    expect(setThreshVal).toHaveBeenLastCalledWith(0.35);
+    expect(setFeatherVal).toHaveBeenLastCalledWith(1);
+  });
 });

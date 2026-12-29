@@ -413,16 +413,17 @@ export function blurPatchWithFeather(
     const ry = Math.max(0, Math.floor(y - sy));
     const rw = Math.min(sw, Math.ceil(w));
     const rh = Math.min(sh, Math.ceil(h));
-    mctx.fillStyle = "#000";
-    mctx.fillRect(0, 0, sw, sh); // start black
+    // destination-in reads alpha. Keep the area outside the plate transparent.
     mctx.fillStyle = "#fff";
     mctx.fillRect(rx, ry, rw, rh); // white rect where we want the blur
-    mctx.filter = `blur(${featherPx}px)`;
     const blurredMask = document.createElement("canvas");
     blurredMask.width = sw;
     blurredMask.height = sh;
     const bmctx = blurredMask.getContext("2d")!;
     bmctx.filter = `blur(${featherPx}px)`;
+    bmctx.drawImage(mask, 0, 0);
+    // Feather outwards only. Never soften the opaque core over the plate.
+    bmctx.filter = "none";
     bmctx.drawImage(mask, 0, 0);
     bmctx.filter = "none";
 
