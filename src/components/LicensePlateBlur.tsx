@@ -26,7 +26,6 @@ let plateSession: ort.InferenceSession | null = null;
 let plateInputName = "";
 
 export type BoxWithConf = Box & { conf: number };
-let boxes: BoxWithConf[] = [];
 
 interface LicensePlateBlurProps {
   imgRef: React.RefObject<HTMLImageElement | null>;
@@ -59,7 +58,8 @@ export const LicensePlateBlur = forwardRef<BlurHandler, LicensePlateBlurProps>(
   ({ imgRef, canvasRef, opts }, ref) => {
     const runningRef = useRef(false);
 
-    const applyBluring = useCallback(async () => {
+    const cache = useRef<BoxWithConf[]>([]);
+    const redraw = useCallback((indices?: ReadonlySet<number>) => {
       const img = imgRef.current;
       const canvas = canvasRef.current;
       if (!img || !canvas) return;
@@ -69,7 +69,9 @@ export const LicensePlateBlur = forwardRef<BlurHandler, LicensePlateBlurProps>(
 
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-      const filtered = filterByMinConf<BoxWithConf>(boxes, opts.confThresh);
+      const filtered = indices
+        ? cache.current.filter((_, i) => indices.has(i))
+        : filterByMinConf<BoxWithConf>(cache.current, opts.confThresh);
       for (const b of filtered) {
         const sx = Math.max(0, Math.floor(b.x));
         const sy = Math.max(0, Math.floor(b.y));
@@ -134,16 +136,16 @@ export const LicensePlateBlur = forwardRef<BlurHandler, LicensePlateBlurProps>(
           padRatio: LicensePlateBlurConstants.PAD_RATIO,
           max: 30000,
         });
-        boxes = nms(
+        cache.current = nms(
           raw,
           LicensePlateBlurConstants.IOU_THRESHOLD
         ) as BoxWithConf[];
 
-        await applyBluring();
+        redraw();
 
         const t3 = performance.now();
         const filteredCount = filterByMinConf<BoxWithConf>(
-          boxes,
+          cache.current,
           opts.confThresh
         ).length;
         opts.setPerfReport({
@@ -158,17 +160,13 @@ export const LicensePlateBlur = forwardRef<BlurHandler, LicensePlateBlurProps>(
         });
         return true;
       } catch (e) {
-        boxes = [];
+        cache.current = [];
         console.error("License plate scan failed", e);
         return false;
       } finally {
         runningRef.current = false;
       }
-    }, [imgRef, canvasRef, applyBluring, opts]);
-
-    const redraw = useCallback(async () => {
-      await applyBluring();
-    }, [applyBluring]);
+    }, [imgRef, canvasRef, redraw, opts]);
 
     useImperativeHandle(
       ref,
@@ -176,11 +174,11 @@ export const LicensePlateBlur = forwardRef<BlurHandler, LicensePlateBlurProps>(
         run,
         redraw,
         getDetections: () =>
-          boxes.map(({ x, y, w, h, conf }) => ({ x, y, w, h, score: conf })),
+          cache.current.map(({ x, y, w, h, conf }) => ({ x, y, w, h, score: conf })),
         getFilteredCount: (conf: number) =>
-          filterByMinConf<BoxWithConf>(boxes, conf).length,
+          filterByMinConf<BoxWithConf>(cache.current, conf).length,
         reset: () => {
-          boxes = [];
+          cache.current = [];
         },
       }),
       [run, redraw]

@@ -5,6 +5,15 @@ import { render, screen, fireEvent, waitFor, act } from "@testing-library/react"
 import { within } from "@testing-library/react";
 import { PrivacyScrubber } from "../components/PrivacyScrubber"; // relative import = no alias issues
 
+const selection = vi.hoisted(() => ({
+  faces: vi.fn(() => [] as {x:number;y:number;w:number;h:number;score:number}[]),
+  plates: vi.fn(() => [] as {x:number;y:number;w:number;h:number;score:number}[]),
+  redrawFaces: vi.fn(),
+  redrawPlates: vi.fn(),
+  download: vi.fn(),
+}));
+vi.mock("../components/utils/download-canvas", () => ({ default: selection.download }));
+
 // Mock BOTH possible helper locations (utils or old component files)
 vi.mock("../components/utils/license-plate-blur-utils", () => ({
   runLicensePlateBlurOnCanvas: vi
@@ -23,8 +32,8 @@ vi.mock("../components/LicensePlateBlur", () => {
   const Default = React.forwardRef((_props, ref) => {
     React.useImperativeHandle(ref, () => ({
       run: runLicensePlateBlurOnCanvas,
-      redraw: () => {},
-      getDetections: () => [],
+      redraw: selection.redrawPlates,
+      getDetections: selection.plates,
       reset: () => {},
     }));
     return null;
@@ -39,8 +48,8 @@ vi.mock("../components/FaceBlur", () => {
   const Default = React.forwardRef((_props, ref) => {
     React.useImperativeHandle(ref, () => ({
       run: runFaceBlurOnCanvas,
-      redraw: () => {},
-      getDetections: () => [],
+      redraw: selection.redrawFaces,
+      getDetections: selection.faces,
       reset: () => {},
     }));
     return null;
@@ -258,4 +267,44 @@ describe("PrivacyScrubber detection triggers", () => {
       }
     }
   );
+});
+
+it("uses cached indices for rendering, warns before export and resets on replacement", async () => {
+  const box = {x:5,y:5,w:15,h:15,score:.9};
+  selection.faces.mockReturnValueOnce([{...box,score:.4},box]);
+  selection.plates.mockReturnValueOnce([box]);
+  const prompt = vi.spyOn(window,"confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+  try {
+    render(<PrivacyScrubber/>);
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const load = async (name:string) => {
+      fireEvent.change(input,{target:{files:[new File(["x"],name,{type:"image/jpeg"})]}});
+      const image = screen.getByRole("img");
+      Object.defineProperties(image,{
+        naturalWidth:{value:100,configurable:true},naturalHeight:{value:100,configurable:true}
+      });
+      fireEvent.load(image);
+      fireEvent.click(screen.getByRole("button",{name:/scrub image/i}));
+      await waitFor(()=>expect(screen.getByRole("button",{name:/download scrubbed/i})).toBeEnabled());
+    };
+    await load("one.jpg");
+    expect(selection.redrawFaces).toHaveBeenLastCalledWith(new Set([1]));
+    fireEvent.click(screen.getByRole("button",{name:/Card F2 /}));
+    expect(selection.redrawFaces).toHaveBeenLastCalledWith(new Set());
+    expect(selection.redrawPlates).toHaveBeenLastCalledWith(new Set([0]));
+    fireEvent.click(screen.getByRole("button",{name:/Box P1 /}));
+    expect(selection.redrawPlates).toHaveBeenLastCalledWith(new Set());
+    const download = screen.getByRole("button",{name:/download scrubbed/i});
+    fireEvent.click(download);
+    expect(prompt).toHaveBeenCalledWith(expect.stringContaining("F2, P1"));
+    expect(selection.download).not.toHaveBeenCalled();
+    fireEvent.click(download);
+    expect(selection.download).toHaveBeenCalledTimes(1);
+    selection.faces.mockReturnValueOnce([{...box,score:.4},box]);
+    await load("two.jpg");
+    expect(selection.redrawFaces).toHaveBeenLastCalledWith(new Set([1]));
+    expect(screen.getByRole("button",{name:/Card F2 /})).toHaveAttribute("aria-pressed","true");
+  } finally {
+    prompt.mockRestore();
+  }
 });

@@ -63,9 +63,20 @@ npm run typecheck   # TypeScript
 - Drag & drop into the right panel, or
 - Click “Drag & Drop” to choose a file, or
 - Paste an image from the clipboard (Ctrl/Cmd+V)
-- Blur Opacity: change blur intensity
-- Feather: soften the edges (keeps full coverage; feathers outward)
-- Filter: adjust sensitivity/threshold to include/exclude detections
+
+Choose **Scrub Image** to scan. Use **Blur Strength**, **Edge Softness** and **Confidence** to tune the results separately for faces and plates. Raising confidence can leave details visible.
+
+### Review individual detections
+
+Click a box or its card to reveal or redact a face (F) or plate (P). Manual choices override confidence until you reset selections for that type, rescan or replace the photo. Hiding boxes only changes the preview. The download contains the photo and applied masks.
+
+### Crowd mode
+
+More than 20 active detections enables pages of 12, with the largest regions first. Size measures prominence in the image and only approximates distance. Filter by size or visibility, sort by confidence, or zoom and drag to pan.
+
+Choose **Select area** and drag a rectangle. A detection belongs to the area if its centre lies inside. Redact inside, reveal inside, or redact outside. **Clear area** dismisses the rectangle without changing masks. Area and bulk actions include every page and size for the chosen type. Check the selection count before revealing a group.
+
+The face detector returns at most 50 candidates per scan. Small, distant or obscured faces may be missed even below this limit. Review the whole image before sharing. If people are still identifiable, avoid sharing the result.
 
 ## Deploy Options
 

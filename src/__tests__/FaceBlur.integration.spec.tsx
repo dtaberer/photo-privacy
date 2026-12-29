@@ -147,6 +147,13 @@ describe("FaceBlur component (real implementation)", () => {
     expect(blurPatchMock.mock.calls[0]?.slice(2)).toEqual([...blurArgs.slice(2, 6), 31, 5]);
     expect(detectFaces).toHaveBeenCalledTimes(1);
 
+    blurPatchMock.mockClear();
+    handleRef.current?.redraw(new Set());
+    expect(blurPatchMock).not.toHaveBeenCalled();
+    handleRef.current?.redraw(new Set([1]));
+    expect(blurPatchMock).toHaveBeenCalledTimes(1);
+    expect(handleRef.current?.getDetections()).toHaveLength(2);
+
     act(() => {
       handleRef.current?.reset();
     });

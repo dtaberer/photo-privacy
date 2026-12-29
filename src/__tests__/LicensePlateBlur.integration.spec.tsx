@@ -156,6 +156,13 @@ describe("LicensePlateBlur integration", () => {
       await handleRef.current?.redraw();
     });
 
+    blurPatchMock.mockClear();
+    handleRef.current?.redraw(new Set());
+    expect(blurPatchMock).not.toHaveBeenCalled();
+    handleRef.current?.redraw(new Set([1]));
+    expect(blurPatchMock).toHaveBeenCalledTimes(1);
+    expect(handleRef.current?.getDetections()).toHaveLength(2);
+
     act(() => {
       handleRef.current?.reset();
     });
