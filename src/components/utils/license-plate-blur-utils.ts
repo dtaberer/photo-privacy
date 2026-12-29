@@ -384,7 +384,8 @@ export function blurPatchWithFeather(
   featherPx: number
 ) {
   const blurPx = Math.max(1, Math.round((strength0to100 / 100) * 40)); // 0..100 → ~1..40px
-  const m = Math.ceil(blurPx * 2 + Math.max(0, featherPx)); // margin big enough for kernel + feather
+  // Keep the blur kernel away from the transparent edges of the source patch.
+  const m = Math.ceil(3 * blurPx + Math.max(0, featherPx) + 2);
 
   const sx = Math.max(0, Math.floor(x - m));
   const sy = Math.max(0, Math.floor(y - m));
@@ -413,16 +414,17 @@ export function blurPatchWithFeather(
     const ry = Math.max(0, Math.floor(y - sy));
     const rw = Math.min(sw, Math.ceil(w));
     const rh = Math.min(sh, Math.ceil(h));
-    mctx.fillStyle = "#000";
-    mctx.fillRect(0, 0, sw, sh); // start black
+    // destination-in reads alpha. Keep the area outside the plate transparent.
     mctx.fillStyle = "#fff";
     mctx.fillRect(rx, ry, rw, rh); // white rect where we want the blur
-    mctx.filter = `blur(${featherPx}px)`;
     const blurredMask = document.createElement("canvas");
     blurredMask.width = sw;
     blurredMask.height = sh;
     const bmctx = blurredMask.getContext("2d")!;
     bmctx.filter = `blur(${featherPx}px)`;
+    bmctx.drawImage(mask, 0, 0);
+    // Feather outwards only. Never soften the opaque core over the plate.
+    bmctx.filter = "none";
     bmctx.drawImage(mask, 0, 0);
     bmctx.filter = "none";
 

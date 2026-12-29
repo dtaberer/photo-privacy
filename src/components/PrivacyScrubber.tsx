@@ -10,6 +10,7 @@ import downloadCanvas from "./utils/download-canvas";
 import LicensePlateBlur from "./LicensePlateBlur";
 import FaceBlur from "./FaceBlur";
 import ControlPanel from "./ControlPanel";
+import { visibleGuides, type Candidate } from "./utils/detection-guides";
 import Preview from "./Preview";
 import ActionControls from "./ActionControls";
 import { FileLoader } from "./FileLoader";
@@ -22,23 +23,29 @@ import {
   USE_MANUAL_REDACTOR,
 } from "@/config/constants";
 import { Box, Size, BlurHandler } from "@/types/detector-types";
-import useDebouncedValue from "@/lib/useDebouncedValue";
+
+// Display thresholds are independent of the lower detector cache thresholds.
+const plateDefaults = { ...LicensePlateBlurConstants, CONFIDENCE_THRESHOLD: 0.27, FEATHER_PX: 2 };
+const faceDefaults = { ...FaceBlurConstants, CONFIDENCE_THRESHOLD: 0.66, FEATHER_PX: 5 };
 
 export function PrivacyScrubber() {
+  const [snapshot, setSnapshot] = useState<{
+    faces: Candidate[]; plates: Candidate[];
+  } | null>(null);
   const [platesOn, setPlatesOn] = useState<boolean>(
     LicensePlateBlurConstants.RUN_LICENSE_PLATE_DETECTION
   );
   const [plateFeather, setPlateFeather] = useState<number>(
-    LicensePlateBlurConstants.FEATHER_PX
+    plateDefaults.FEATHER_PX
   );
   const [plateBlur, setPlateBlur] = useState<number>(
     LicensePlateBlurConstants.BLUR_DENSITY
   );
   const [plateConf, setPlateConf] = useState<number>(
-    LicensePlateBlurConstants.CONFIDENCE_THRESHOLD
+    plateDefaults.CONFIDENCE_THRESHOLD
   );
   const [faceFeather, setFaceFeather] = useState<number>(
-    FaceBlurConstants.FEATHER_PX
+    faceDefaults.FEATHER_PX
   );
   const [facesOn, setFacesOn] = useState<boolean>(
     FaceBlurConstants.RUN_FACE_DETECTION
@@ -47,7 +54,7 @@ export function PrivacyScrubber() {
     FaceBlurConstants.BLUR_DENSITY
   );
   const [faceConf, setFaceConf] = useState<number>(
-    FaceBlurConstants.CONFIDENCE_THRESHOLD
+    faceDefaults.CONFIDENCE_THRESHOLD
   );
   const [perfPlates, setPerfPlates] = useState<PerformanceReport>(
     PERFORMANCE_REPORT_ZEROS
@@ -57,14 +64,10 @@ export function PrivacyScrubber() {
   );
   const [modelSize] = useState<number>(LicensePlateBlurConstants.MODEL_SIZE);
 
-  const debPlateBlur = useDebouncedValue(plateBlur, 140);
-  const debFaceBlur = useDebouncedValue(faceBlur, 140);
-  const debPlateConf = useDebouncedValue(plateConf, 140);
-  const debFaceConf = useDebouncedValue(faceConf, 140);
-  const debPlateFeather = useDebouncedValue(plateFeather, 140);
-  const debFaceFeather = useDebouncedValue(faceFeather, 140);
 
   const [imgSize, setImgSize] = useState<Size>(IMAGE_SIZE);
+  // Guard file events synchronously, including before React paints the busy state.
+  const scanning = useRef(false);
   const [busy, setBusy] = useState<boolean>(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState<boolean>(false);
@@ -121,30 +124,24 @@ export function PrivacyScrubber() {
     const ctx = cvs?.getContext("2d");
     if (!cvs || !ctx) return;
 
-    const cleanupFns: Array<() => void> = [];
-    const timeout = window.setTimeout(() => {
-      const id = requestAnimationFrame(() => {
-        ctx.clearRect(0, 0, cvs.width, cvs.height);
-        if (platesOn) plateRef.current?.redraw();
-        if (facesOn) faceRef.current?.redraw();
-        setCanvasVisible((v) => (v ? v : true));
-      });
-      cleanupFns.push(() => cancelAnimationFrame(id));
-    }, 32);
-    cleanupFns.push(() => clearTimeout(timeout));
-    return () => {
-      for (const fn of cleanupFns) fn();
-    };
+    // Coalesce rapid changes without waiting for the slider to stop moving.
+    const frame = requestAnimationFrame(() => {
+      ctx.clearRect(0, 0, cvs.width, cvs.height);
+      if (platesOn) plateRef.current?.redraw();
+      if (facesOn) faceRef.current?.redraw();
+      setCanvasVisible(true);
+    });
+    return () => cancelAnimationFrame(frame);
   }, [
     previewUrl,
     platesOn,
     facesOn,
-    debPlateBlur,
-    debPlateConf,
-    debPlateFeather,
-    debFaceBlur,
-    debFaceConf,
-    debFaceFeather,
+    plateBlur,
+    plateConf,
+    plateFeather,
+    faceBlur,
+    faceConf,
+    faceFeather,
   ]);
 
   // Keep face counter in sync with the Filter slider without re-running detection
@@ -153,14 +150,14 @@ export function PrivacyScrubber() {
     const handle = faceRef.current;
     if (!handle) return;
     try {
-      const count = handle.getFilteredCount?.(debFaceConf);
+      const count = handle.getFilteredCount?.(faceConf);
       if (typeof count === "number") {
         setPerfFaces((prev) => ({ ...prev, count }));
       }
     } catch {
       // ignore
     }
-  }, [facesOn, debFaceConf, setPerfFaces]);
+  }, [facesOn, faceConf, setPerfFaces]);
 
   // Keep plate counter in sync with the Filter slider without re-running detection
   useEffect(() => {
@@ -168,44 +165,99 @@ export function PrivacyScrubber() {
     const handle = plateRef.current;
     if (!handle) return;
     try {
-      const count = handle.getFilteredCount?.(debPlateConf);
+      const count = handle.getFilteredCount?.(plateConf);
       if (typeof count === "number") {
         setPerfPlates((prev) => ({ ...prev, count }));
       }
     } catch {
       // ignore
     }
-  }, [platesOn, debPlateConf, setPerfPlates]);
+  }, [platesOn, plateConf, setPerfPlates]);
 
-  const onRefreshHandler = useCallback(async () => {
+  // null means this image has never been scrubbed. Zero matches is a valid cache.
+  const [scanned, setScanned] = useState<{ plates: boolean; faces: boolean } | null>(null);
+  const failed = [
+    platesOn && scanned?.plates === false && "license plates",
+    facesOn && scanned?.faces === false && "faces",
+  ].filter(Boolean).join(" and ");
+
+  async function scan(detector: BlurHandler<Box> | null): Promise<boolean> {
+    try {
+      if (detector && await detector.run()) return true;
+    } catch (error) {
+      console.error("Detection failed", error);
+    }
+    detector?.reset?.();
+    return false;
+  }
+
+  const scrub = async (plates: boolean, faces: boolean, refresh: boolean) => {
     const img = imgRef?.current;
     const cvs = canvasRef.current;
 
-    if (!cvs || !img) return;
+    if (!cvs || !img || scanning.current) return;
 
+    scanning.current = true;
     try {
+      if (import.meta.env.DEV) setSnapshot(null);
       setBusy(true);
       // Allow React to commit busy=true and paint spinner before we block
       await Promise.resolve();
       await new Promise<void>((resolve) =>
         requestAnimationFrame(() => resolve())
       );
-      await plateRef.current?.run();
-      void plateRedactorRef.current?.prefillFromDetections(
-        plateRef.current?.getDetections?.() ?? []
-      );
-      if (facesOn) {
-        await faceRef.current?.run();
+      cvs.getContext("2d")?.clearRect(0, 0, cvs.width, cvs.height);
+      const cache = { ...(scanned ?? { plates: false, faces: false }) };
+      // Plate rendering clears the shared canvas, so always restore faces last.
+      if (plates) {
+        if (refresh || !cache.plates) {
+          cache.plates = await scan(plateRef.current);
+          if (!cache.plates) setPerfPlates(PERFORMANCE_REPORT_ZEROS);
+          void plateRedactorRef.current?.prefillFromDetections(
+            cache.plates ? plateRef.current?.getDetections?.() ?? [] : []
+          );
+        } else {
+          await plateRef.current?.redraw();
+        }
+      }
+      if (faces) {
+        if (refresh || !cache.faces) {
+          cache.faces = await scan(faceRef.current);
+          if (!cache.faces) setPerfFaces(PERFORMANCE_REPORT_ZEROS);
+        } else {
+          await faceRef.current?.redraw();
+        }
+      }
+      setScanned(cache);
+      if (import.meta.env.DEV) {
+        setSnapshot({
+          faces: faceRef.current?.getDetections?.() ?? [],
+          plates: plateRef.current?.getDetections?.() ?? [],
+        });
       }
     } catch (e) {
+      setScanned({ plates: false, faces: false });
       console.log(
         `Detection error: ${e instanceof Error ? e.message : String(e)}`
       );
     } finally {
+      scanning.current = false;
       setBusy(false);
       setCanvasVisible(true);
     }
-  }, [facesOn]);
+  };
+
+  const onRefreshHandler = () => scrub(platesOn, facesOn, true);
+
+  function toggleDetector(kind: "plates" | "faces", enabled: boolean) {
+    const plates = kind === "plates" ? enabled : platesOn;
+    const faces = kind === "faces" ? enabled : facesOn;
+    if (kind === "plates") setPlatesOn(enabled);
+    else setFacesOn(enabled);
+    if (enabled && scanned && !scanned[kind]) {
+      void scrub(plates, faces, false);
+    }
+  }
 
   const badgeList = useMemo(
     () => ["SIMD", "1 Thread", "On-Device"] as const,
@@ -223,6 +275,7 @@ export function PrivacyScrubber() {
   }, []);
 
   const resetDetections = useCallback(() => {
+    setScanned(null);
     faceRef.current?.reset?.();
     plateRef.current?.reset?.();
     setPerfFaces(PERFORMANCE_REPORT_ZEROS);
@@ -231,6 +284,8 @@ export function PrivacyScrubber() {
 
   const onFilePickHandler = useCallback(
     (file: File): void => {
+      if (scanning.current) return;
+      if (import.meta.env.DEV) setSnapshot(null);
       resetDetections();
       setCanvasVisible(false);
       clearCanvas();
@@ -274,17 +329,6 @@ export function PrivacyScrubber() {
   }, [origName]);
 
   useEffect(() => {
-    const onPaste = (e: ClipboardEvent) => {
-      const items = Array.from(e.clipboardData?.items ?? []);
-      const it = items.find((i) => i.type.startsWith("image/"));
-      const file = it?.getAsFile();
-      if (file) onFilePickHandler(file);
-    };
-    window.addEventListener("paste", onPaste);
-    return () => window.removeEventListener("paste", onPaste);
-  }, [onFilePickHandler]);
-
-  useEffect(() => {
     return () => {
       clearCanvas();
       if (previewUrl?.startsWith("blob:")) {
@@ -324,6 +368,10 @@ export function PrivacyScrubber() {
           imgSize={imgSize}
           setImgSize={setImgSize}
           canvasRef={canvasRef}
+          guides={import.meta.env.DEV && snapshot ? [
+            ...visibleGuides("Face", facesOn ? snapshot.faces : [], faceConf),
+            ...visibleGuides("Plate", platesOn ? snapshot.plates : [], plateConf),
+          ] : undefined}
           title="Preview"
           previewUrl={previewUrl ?? null}
           badgeList={[...badgeList]}
@@ -343,7 +391,7 @@ export function PrivacyScrubber() {
           />
         )}
 
-        <Col md={4}>
+        <Col lg={4}>
           <div ref={rightPaneRef} className="sticky-top sticky-offset-1">
             <Card className="shadow-sm border-0">
               <Card.Body>
@@ -360,7 +408,13 @@ export function PrivacyScrubber() {
                     onClickDownloadHandler={onDownloadHandler}
                     busy={busy && !!previewUrl}
                     disabled={!previewUrl || busy}
+                    downloadDisabled={Boolean(failed)}
                   />
+                  {!busy && failed && (
+                    <p role="alert" className="mt-2 mb-0">
+                      Could not scan for {failed}. Select Scrub Image to retry.
+                    </p>
+                  )}
                 </div>
 
                 <div className="px-2 mb-3">
@@ -370,7 +424,7 @@ export function PrivacyScrubber() {
                       id="sw-plates"
                       label="Blur License Plates"
                       checked={platesOn}
-                      onChange={(e) => setPlatesOn(e.currentTarget.checked)}
+                      onChange={(e) => toggleDetector("plates", e.currentTarget.checked)}
                       {...(busy && { disabled: true })}
                     />
                     <span
@@ -399,7 +453,7 @@ export function PrivacyScrubber() {
                       id="sw-faces"
                       label="Blur Faces"
                       checked={facesOn}
-                      onChange={(e) => setFacesOn(e.currentTarget.checked)}
+                      onChange={(e) => toggleDetector("faces", e.currentTarget.checked)}
                       {...(busy && { disabled: true })}
                     />
                     <span
@@ -423,6 +477,8 @@ export function PrivacyScrubber() {
 
                 {platesOn && (
                   <ControlPanel
+                    defaults={plateDefaults}
+                    minConfidence={LicensePlateBlurConstants.CONFIDENCE_THRESHOLD}
                     blurVal={plateBlur}
                     busy={busy}
                     confVal={plateConf}
@@ -437,6 +493,8 @@ export function PrivacyScrubber() {
 
                 {facesOn && (
                   <ControlPanel
+                    defaults={faceDefaults}
+                    minConfidence={FaceBlurConstants.CONFIDENCE_THRESHOLD}
                     blurVal={faceBlur}
                     busy={busy}
                     confVal={faceConf}

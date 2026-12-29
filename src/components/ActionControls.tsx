@@ -13,6 +13,7 @@ interface ActionControlsProps {
   onClickDownloadHandler: () => void;
   busy?: boolean;
   disabled?: boolean;
+  downloadDisabled?: boolean;
 }
 
 
@@ -21,6 +22,7 @@ export const ActionControls: React.FC<ActionControlsProps> = ({
   onClickDownloadHandler,
   busy,
   disabled,
+  downloadDisabled,
 }) => {
 
   return (
@@ -65,7 +67,7 @@ export const ActionControls: React.FC<ActionControlsProps> = ({
           variant="outline-secondary"
           aria-label="Download scrubbed"
           onClick={onClickDownloadHandler}
-          disabled={disabled || busy}
+          disabled={disabled || busy || downloadDisabled}
         >
           <FaDownload className="me-1" />
           <span className="d-none d-sm-inline">Download</span>

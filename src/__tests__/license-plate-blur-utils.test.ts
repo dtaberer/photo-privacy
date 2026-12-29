@@ -11,7 +11,9 @@ import {
   firstValue,
   getFloat32Data,
   blurRegion,
+  blurPatchWithFeather,
 } from "@/components/utils/license-plate-blur-utils";
+import { createCanvas } from "@napi-rs/canvas";
 import { Tensor } from "onnxruntime-web";
 
 // Helpers to fabricate simple tensors
@@ -243,5 +245,41 @@ describe("toRows + get2D tensor helpers", () => {
     expect(drawImageMock).toHaveBeenCalled();
     expect(targetCtx.drawImage).toHaveBeenCalled();
     HTMLCanvasElement.prototype.getContext = originalGetContext;
+  });
+});
+
+describe("plate mask opacity", () => {
+  it.each([0, 3])("keeps the core opaque with %i px feathering", (feather) => {
+    // Use real pixel compositing instead of the suite's no-op canvas mock.
+    const source = Object.assign(createCanvas(160, 100), {
+      naturalWidth: 160, naturalHeight: 100,
+    });
+    source.getContext("2d").fillRect(0, 0, 160, 100);
+    const ctx = createCanvas(160, 100).getContext("2d");
+    const factory = vi.spyOn(document, "createElement").mockImplementation(
+      () => createCanvas(1, 1) as unknown as HTMLCanvasElement
+    );
+    try {
+      blurPatchWithFeather(
+        ctx as unknown as CanvasRenderingContext2D,
+        source as unknown as HTMLImageElement,
+        50, 35, 60, 30, 25, feather
+      );
+    } finally {
+      factory.mockRestore();
+    }
+    const alpha = (x: number, y: number) => ctx.getImageData(x, y, 1, 1).data[3]!;
+    expect(alpha(80, 50)).toBe(255);
+    expect(alpha(50, 35)).toBe(255);
+    expect(alpha(109, 64)).toBe(255);
+    if (feather) {
+      expect(alpha(49, 50)).toBeGreaterThan(0);
+      expect(alpha(49, 50)).toBeLessThan(255);
+      expect(alpha(46, 50)).toBeLessThan(alpha(49, 50));
+    } else {
+      expect(alpha(49, 50)).toBe(0);
+    }
+    // Inside the offscreen patch but beyond the feather kernel.
+    expect(alpha(34, 50)).toBe(0);
   });
 });

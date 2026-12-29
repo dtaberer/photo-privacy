@@ -41,7 +41,8 @@ export type Detections<TMeta = unknown> = Detection<TMeta>[];
  * - `reset` clears any cached detections.
  */
 export interface BlurHandler<TBox = Box> {
-  run: () => Promise<void>;
+  /** True for a completed scan, including zero matches. False means retry. */
+  run: () => Promise<boolean>;
   redraw: () => void | Promise<void>;
   getDetections: () => TBox[];
   reset: () => void;

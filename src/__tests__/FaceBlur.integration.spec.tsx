@@ -48,7 +48,7 @@ describe("FaceBlur component (real implementation)", () => {
   it("runs ONNX detection path, redraws, and exposes imperative API", async () => {
     loadFaceModel.mockResolvedValueOnce(undefined);
     detectFaces.mockResolvedValueOnce([
-      { x: 10, y: 20, w: 40, h: 50, score: 0.95 },
+      { x: 10, y: 20, w: 40, h: 50, score: 0.62 },
       { x: 120, y: 60, w: 30, h: 20, score: 0.4 },
     ]);
 
@@ -80,7 +80,7 @@ describe("FaceBlur component (real implementation)", () => {
     >("@/components/FaceBlur");
 
     const handleRef = React.createRef<BlurHandler>();
-    render(
+    const { rerender } = render(
       <FaceBlur
         ref={handleRef}
         imgRef={imgRef}
@@ -92,7 +92,7 @@ describe("FaceBlur component (real implementation)", () => {
     expect(handleRef.current).toBeDefined();
 
     await act(async () => {
-      await handleRef.current?.run();
+      expect(await handleRef.current?.run()).toBe(true);
     });
 
     expect(loadFaceModel).toHaveBeenCalledTimes(1);
@@ -105,7 +105,7 @@ describe("FaceBlur component (real implementation)", () => {
     expect(imageArg).toBeTruthy();
     expect(imageArg?.data).toBeInstanceOf(Uint8ClampedArray);
 
-    // Only high-confidence detections are blurred after redraw cut-off (0.64); full detections array is retained for reporting
+    // A 62% detection must be visible at 60% on the very first frame.
     expect(blurPatchMock).toHaveBeenCalledTimes(1);
     const blurArgs = blurPatchMock.mock.calls[0] ?? [];
     expect(blurArgs[2]).toBeGreaterThanOrEqual(0); // x
@@ -135,7 +135,17 @@ describe("FaceBlur component (real implementation)", () => {
     expect(handleRef.current?.getDetections()).toHaveLength(2);
     const handle = handleRef.current;
     expect(handle).toBeDefined();
-    expect(handle?.getFilteredCount?.(0.8)).toBe(1);
+    expect(handle?.getFilteredCount?.(0.8)).toBe(0);
+    expect(blurArgs.slice(-2)).toEqual([30, 5]);
+    blurPatchMock.mockClear();
+    rerender(
+      <FaceBlur ref={handleRef} imgRef={imgRef} canvasRef={canvasRef}
+        opts={{ ...opts, blurStrength: 31 }} />
+    );
+    await act(async () => { await handleRef.current?.redraw(); });
+    expect(blurPatchMock).toHaveBeenCalledTimes(1);
+    expect(blurPatchMock.mock.calls[0]?.slice(2)).toEqual([...blurArgs.slice(2, 6), 31, 5]);
+    expect(detectFaces).toHaveBeenCalledTimes(1);
 
     act(() => {
       handleRef.current?.reset();
@@ -205,7 +215,7 @@ describe("FaceBlur component (real implementation)", () => {
     );
 
     await act(async () => {
-      await handleRef.current?.run();
+      expect(await handleRef.current?.run()).toBe(true);
     });
 
     expect(detectSpy).toHaveBeenCalledTimes(1);
@@ -234,6 +244,9 @@ describe("FaceBlur component (real implementation)", () => {
       }
     }
 
+    detectSpy.mockRejectedValueOnce(new Error("Scan failed"));
+    expect(await handleRef.current?.run()).toBe(false);
+    expect(handleRef.current?.getDetections()).toEqual([]);
     delete (window as { FaceDetector?: unknown }).FaceDetector;
   });
 });

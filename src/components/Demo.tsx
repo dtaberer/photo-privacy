@@ -22,6 +22,7 @@ export default function Demo({ disabled = false }: { disabled?: boolean }) {
         <FaPlay aria-hidden="true" className="me-1" /> Watch demo
       </button>
       <Modal
+        className="studio-demo"
         show={open}
         onHide={() => setOpen(false)}
         aria-labelledby="walkthrough-title"

@@ -91,7 +91,7 @@ export const LicensePlateBlur = forwardRef<BlurHandler, LicensePlateBlurProps>(
     }, [canvasRef, imgRef, opts.blurStrength, opts.confThresh, opts.featherPx]);
 
     const run = useCallback(async () => {
-      if (runningRef.current) return;
+      if (runningRef.current) return false;
       runningRef.current = true;
       try {
         // Yield to the browser so UI (spinner) can paint before heavy sync work
@@ -100,7 +100,7 @@ export const LicensePlateBlur = forwardRef<BlurHandler, LicensePlateBlurProps>(
         );
         const img = imgRef.current;
         const canvas = canvasRef.current;
-        if (!img || !canvas) return;
+        if (!img || !canvas || !canvas.getContext("2d")) return false;
 
         const { plateSession, plateInputName } = await ensurePlateSession(
           LicensePlateBlurConstants.MODEL_URL
@@ -156,8 +156,11 @@ export const LicensePlateBlur = forwardRef<BlurHandler, LicensePlateBlurProps>(
           },
           total: t3 - t0,
         });
+        return true;
       } catch (e) {
-        console.log("Error inside of LicensePlateBlur:", e);
+        boxes = [];
+        console.error("License plate scan failed", e);
+        return false;
       } finally {
         runningRef.current = false;
       }
@@ -173,7 +176,7 @@ export const LicensePlateBlur = forwardRef<BlurHandler, LicensePlateBlurProps>(
         run,
         redraw,
         getDetections: () =>
-          boxes.map((b) => ({ x: b.x, y: b.y, w: b.w, h: b.h } as Box)),
+          boxes.map(({ x, y, w, h, conf }) => ({ x, y, w, h, score: conf })),
         getFilteredCount: (conf: number) =>
           filterByMinConf<BoxWithConf>(boxes, conf).length,
         reset: () => {
