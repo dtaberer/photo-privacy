@@ -158,6 +158,44 @@ describe("PrivacyScrubber detection triggers", () => {
     expect(faceRun).not.toHaveBeenCalled();
   });
 
+  it.each(["drop", "paste"])(
+    "ignores a %s during detection and accepts it once after completion",
+    async (method) => {
+      render(<PrivacyScrubber />);
+      const first = new File(["a"], "first.jpg", { type: "image/jpeg" });
+      const next = new File(["b"], "next.jpg", { type: "image/jpeg" });
+      const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+      fireEvent.change(input, { target: { files: [first] } });
+      fireEvent.load(await screen.findByRole("img"));
+      const plates = getSpy(PlateComp, "runLicensePlateBlurOnCanvas")!;
+      let finish!: (ok: boolean) => void;
+      const pending = new Promise<boolean>((resolve) => { finish = resolve; });
+      plates.mockReturnValueOnce(pending);
+      const replace = () => {
+        if (method === "drop") {
+          fireEvent.drop(screen.getByText("Drag & Drop"), {
+            dataTransfer: { files: [next] },
+          });
+        } else {
+          fireEvent.paste(window, {
+            clipboardData: { items: [{ type: next.type, getAsFile: () => next }] },
+          });
+        }
+      };
+      fireEvent.click(screen.getByRole("button", { name: /scrub image/i }));
+      await waitFor(() => expect(plates).toHaveBeenCalledTimes(1));
+      expect(input).toBeDisabled();
+      replace();
+      expect(createObjectURL).toHaveBeenCalledTimes(1);
+      expect(createObjectURL).toHaveBeenCalledWith(first);
+      await act(async () => { finish(true); });
+      await waitFor(() => expect(input).toBeEnabled());
+      replace();
+      expect(createObjectURL).toHaveBeenCalledTimes(2);
+      expect(createObjectURL).toHaveBeenLastCalledWith(next);
+    }
+  );
+
   it.each(["Blur License Plates", "Blur Faces"])(
     "blocks download after a failed %s scan and retries on re-enable",
     async (label) => {

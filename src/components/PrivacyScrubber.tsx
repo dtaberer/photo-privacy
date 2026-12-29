@@ -66,6 +66,8 @@ export function PrivacyScrubber() {
 
 
   const [imgSize, setImgSize] = useState<Size>(IMAGE_SIZE);
+  // Guard file events synchronously, including before React paints the busy state.
+  const scanning = useRef(false);
   const [busy, setBusy] = useState<boolean>(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState<boolean>(false);
@@ -193,8 +195,9 @@ export function PrivacyScrubber() {
     const img = imgRef?.current;
     const cvs = canvasRef.current;
 
-    if (!cvs || !img) return;
+    if (!cvs || !img || scanning.current) return;
 
+    scanning.current = true;
     try {
       if (import.meta.env.DEV) setSnapshot(null);
       setBusy(true);
@@ -238,6 +241,7 @@ export function PrivacyScrubber() {
         `Detection error: ${e instanceof Error ? e.message : String(e)}`
       );
     } finally {
+      scanning.current = false;
       setBusy(false);
       setCanvasVisible(true);
     }
@@ -280,6 +284,7 @@ export function PrivacyScrubber() {
 
   const onFilePickHandler = useCallback(
     (file: File): void => {
+      if (scanning.current) return;
       if (import.meta.env.DEV) setSnapshot(null);
       resetDetections();
       setCanvasVisible(false);
@@ -322,17 +327,6 @@ export function PrivacyScrubber() {
 
     downloadCanvas(out, filename, mime, 0.92);
   }, [origName]);
-
-  useEffect(() => {
-    const onPaste = (e: ClipboardEvent) => {
-      const items = Array.from(e.clipboardData?.items ?? []);
-      const it = items.find((i) => i.type.startsWith("image/"));
-      const file = it?.getAsFile();
-      if (file) onFilePickHandler(file);
-    };
-    window.addEventListener("paste", onPaste);
-    return () => window.removeEventListener("paste", onPaste);
-  }, [onFilePickHandler]);
 
   useEffect(() => {
     return () => {
