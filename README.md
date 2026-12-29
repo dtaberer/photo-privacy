@@ -1,181 +1,76 @@
 # Photo Privacy Scrubber
 
-[![Statements](https://img.shields.io/endpoint?url=https://dtaberer.github.io/photo-privacy/badges/statements.json)](https://dtaberer.github.io/photo-privacy/badges/statements.json)
-[![Branches](https://img.shields.io/endpoint?url=https://dtaberer.github.io/photo-privacy/badges/branches.json)](https://dtaberer.github.io/photo-privacy/badges/branches.json)
-[![Functions](https://img.shields.io/endpoint?url=https://dtaberer.github.io/photo-privacy/badges/functions.json)](https://dtaberer.github.io/photo-privacy/badges/functions.json)
-[![Lines](https://img.shields.io/endpoint?url=https://dtaberer.github.io/photo-privacy/badges/lines.json)](https://dtaberer.github.io/photo-privacy/badges/lines.json)
+Blur faces and license plates before sharing a photo. Keep your friends visible in a crowd, hide a passing car’s plate, or blur every detection. **Your photo stays in your browser.**
 
-AI Engine which identifies faces and license plates and then automatically redacts those regions. 
-Fast and secure, it runs entirely in your browser. No uploads, no servers, no tracking. Paste, drag‑drop, or pick a photo; tune blur and feather; download the redacted result.
+[**Open Photo Privacy Scrubber**](https://dtaberer.github.io/photo-privacy/) · [Watch the 40-second demo](https://dtaberer.github.io/photo-privacy/walkthrough/photo-privacy.mp4) · [Run locally](#run-locally)
 
-## Live Demo
+![Photo Privacy Scrubber showing a London street with four faces and two license plates blurred, plus separate controls for each group](.github/screenshots/london.jpg)
 
-Live Demo: https://dtaberer.github.io/photo-privacy
+## Features
 
-## 1) Screenshots
+- **On-device detection.** Drop in a photo, paste from the clipboard or choose a file. Select **Scrub Image** to find and blur faces and plates.
+- **Individual controls.** Tap a numbered box or its matching card to reveal a face or plate. Tap again to restore the blur.
+- **Separate settings.** Adjust **Blur Strength**, **Edge Softness** and **Confidence** independently for faces and plates. Raising confidence can leave more details visible.
+- **Crowd mode.** Zoom, pan and review the largest detections first. Filter by size or visibility, or sort by confidence.
+- **Area selection.** Draw a rectangle to reveal or blur a group, or blur everything outside it.
+- **Clean downloads.** Save a JPEG or PNG copy with `-redacted` added to the filename. Boxes, labels and selection guides stay out of the export.
 
-| Before                                                                                                                                 | After                                                                                                                            |
-| -------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| <img src="https://raw.githubusercontent.com/dtaberer/photo-privacy/main/src/assets/before.jpg" alt="Before (demo image)" width="600"/> | <img src="https://raw.githubusercontent.com/dtaberer/photo-privacy/main/src/assets/after.jpg" alt="After (sample)" width="600"/> |
+## Crowd mode at the stadium
 
-## Privacy
+To share a picture of two friends in the stands, start with every detected face blurred. Choose **Select area**, drag around your friends and check the count. Here, **Reveal inside** leaves just those two fans visible.
 
-All detection runs on your device. Images never leave your machine. Models load from the same origin as the app and are cached locally by the browser.
+| Select two fans | Keep the other 30 blurred |
+| :--- | :--- |
+| ![Selection rectangle around fans F16 and F2 with two of 32 face centres inside](.github/screenshots/area.jpg) | ![F16 and F2 visible in the front row while the other 30 detected faces remain blurred](.github/screenshots/stadium.jpg) |
 
-## 2) Install & Run (step‑by‑step)
+Crowd mode starts above 20 active detections and shows 12 per page. A detection counts as inside when its centre falls within the rectangle. **Area actions apply across all pages and sizes** for the selected type. **Clear area** removes the rectangle and keeps your edits.
 
-Prereqs
+## Choosing what stays visible in Paris
 
-- Node.js 26+ and npm 10+
+Select **F1** to reveal one person while keeping **F2** and the plate **P1** blurred. The cards below the photo group faces and plates separately. Manual choices override confidence settings until you reset that group, scan again or change photos.
 
-Install dependencies and fetch models/sidecars
+![Paris street with F1 visible, F2 blurred and plate P1 blurred on a yellow car. Grouped cards show each selection.](.github/screenshots/paris.jpg)
+
+*These screenshots show the app processing synthetic photos from the walkthrough.*
+
+> [!IMPORTANT]
+> **Check the whole photo before sharing.** The face detector returns up to 50 candidates per scan. Small, distant or partially hidden faces and plates can be missed. Hide the boxes, inspect the result and review any warnings before downloading.
+
+## Run locally
+
+Use Node.js 26 and npm 10 or later.
 
 ```bash
 git clone https://github.com/dtaberer/photo-privacy.git
 cd photo-privacy
 npm ci
-# (postinstall runs model + ORT preparation; if scripts were skipped, run:)
-npm run models:fetch
-npm run ort:prep
-```
-
-Start the dev server
-
-```bash
 npm run dev
 ```
 
-Run the test suite
+Open the local URL printed by Vite. If install scripts were skipped, run `npm run models:fetch` and `npm run ort:prep` before starting the app.
 
-```bash
-npm test            # one‑shot
-npm run test:watch  # watch mode
-npm run lint        # ESLint
-npm run typecheck   # TypeScript
-```
+## Development
 
-## Features
+React and TypeScript provide the interface. ONNX Runtime Web runs detection in the browser, and Canvas applies the blur and creates the downloadable image. The app loads its models from the same origin.
 
-## 3) Technologies / Libraries
+| Task | Command |
+| :--- | :--- |
+| Check types and lint | `npm run typecheck && npm run lint` |
+| Run tests once or in watch mode | `npm test` or `npm run test:watch` |
+| Generate a coverage report | `npm run coverage:generate` |
+| Build and verify the runtime files | `npm run build && npm run build:verify` |
+| Preview the production build | `npm run preview` |
 
-## 4) How to Use
+[CI results](https://github.com/dtaberer/photo-privacy/actions/workflows/ci.yml) · [Test coverage](https://app.codecov.io/gh/dtaberer/photo-privacy) · [Pages deployments](https://github.com/dtaberer/photo-privacy/actions/workflows/deploy-pages.yml)
 
-- Drag & drop into the right panel, or
-- Click “Drag & Drop” to choose a file, or
-- Paste an image from the clipboard (Ctrl/Cmd+V)
-
-Choose **Scrub Image** to scan. Use **Blur Strength**, **Edge Softness** and **Confidence** to tune the results separately for faces and plates. Raising confidence can leave details visible.
-
-### Review individual detections
-
-Click a box or its card to reveal or redact a face (F) or plate (P). Manual choices override confidence until you reset selections for that type, rescan or replace the photo. Hiding boxes only changes the preview. The download contains the photo and applied masks.
-
-### Crowd mode
-
-More than 20 active detections enables pages of 12, with the largest regions first. Size measures prominence in the image and only approximates distance. Filter by size or visibility, sort by confidence, or zoom and drag to pan.
-
-Choose **Select area** and drag a rectangle. A detection belongs to the area if its centre lies inside. Redact inside, reveal inside, or redact outside. **Clear area** dismisses the rectangle without changing masks. Area and bulk actions include every page and size for the chosen type. Check the selection count before revealing a group.
-
-The face detector returns at most 50 candidates per scan. Small, distant or obscured faces may be missed even below this limit. Review the whole image before sharing. If people are still identifiable, avoid sharing the result.
-
-## Deploy Options
-
-### GitHub Pages (no credentials needed)
-
-This repo includes two workflows:
-
-Steps:
-
-1. Push this repo to GitHub.
-2. In GitHub: Settings → Pages → Build and deployment → Source: GitHub Actions.
-3. Push to `main` or `master` — the deploy workflow publishes automatically.
-
-Alternatively, you can serve from `main:/docs`:
-
-```bash
-npm run build
-git add -A docs
-git commit -m "publish: docs"
-git push
-# Repo Settings → Pages → Source: Deploy from a branch → Branch: main, Folder: /docs
-```
-
-### Vercel / Netlify
-
-## Portfolio / Case Study (suggested outline)
-
-## Tests
-
-The test suite (Vitest + Testing Library) exercises every stage of the redaction flow:
-
-**Input & bootstrapping**
-
-**Controls & surface area**
-
-**Detectors & pipeline glue**
-
-**Infrastructure**
-
-Run the suite with `npm test` (use `npm run test:watch` for red-green TDD). Lint and type gates live under `npm run lint` and `npm run typecheck`.
-
-**Coverage & badges**
-
-## Recent Coverage Improvements
-
-Focused utility suite added (face & plate blur helpers) to raise function coverage and lock in geometry, filtering, and parsing edge cases.
-
-What was added:
-
-- `face-blur-utils.ts` tests: clamp/grow math, CSS→canvas rect normalization, upward adjustment logic, feature‑flag guard (`isFaceApiNS`), and a smoke path for the feathered blur routine.
-- `license-plate-blur-utils.ts` tests: IoU + NMS selection, strength→blur scaling, letterbox preprocessing dimensions, multiple YOLO output layout branches in `parseYolo`, confidence filtering, tensor row mapping helpers.
-
-Impact (approximate deltas):
-
-- Functions: 37.87% → 45.91%
-- Branches: 63.47% → 66.80%
-- Targeted utils function coverage now ~58–70% (previously near zero for many helpers).
-
-Why overall coverage didn’t climb higher: large detector components (`FaceBlur.tsx`, `LicensePlateBlur.tsx`) and runtime glue (`face-detect.ts`) remain untested; they contain many small exported functions or inline logic that inflate the denominator.
-
-Suggested next targets:
-
-1. Add tests around `PrivacyScrubber` re-detection triggers (ensure sliders do not force detection; toggles do).
-2. Introduce a hook (e.g. `useFaceDetections`) to isolate face detection post‑processing for direct unit tests.
-3. Add a simple test for `download-canvas.ts` (link creation & cleanup) for quick function gains.
-4. Extract cluster fusion / NMS logic from `face-detect.ts` into a pure helper module and test it.
-5. Exclude vendored / build artifacts (docs/, public/lib/, ort runtime copies) from coverage if you want more representative app metrics.
-
-Regenerate coverage: `npm run coverage:generate`
-
-GitHub Pages publishes the four coverage badges after the build. CI also uploads the JSON files as an artifact.
-
-### Coverage Ramp Strategy
-
-Current effective source coverage sits near 36% (statements/lines). The project enforces a local baseline gate (Vitest thresholds) slightly below that to
-prevent regressions. Codecov gates are intentionally set just above baseline (project 36%, patch 40%) and will be increased in staged increments:
-
-| Milestone Project ≥ | Set project target | Set patch target |
-| ------------------- | ------------------ | ---------------- |
-| 40%                 | 40%                | 45%              |
-| 45%                 | 45%                | 50%              |
-| 50%                 | 50%                | 55%              |
-| 55%                 | 55%                | 60%              |
-| 60%                 | 60%                | 65%              |
-| 65%                 | 65%                | 70%              |
-| 70%                 | 70%                | 75%              |
-| 75%                 | 75%                | 80%              |
-| 80%                 | 80%                | 85%              |
-
-This keeps PR feedback actionable while steadily raising expectations.
-
-Feel free to trim or expand this section as coverage strategy evolves.
+For GitHub Pages, choose **GitHub Actions** as the publishing source in **Settings → Pages**. The [deployment workflow](.github/workflows/deploy-pages.yml) builds the site, generates the coverage files and publishes the contents of `docs/` on pushes to `main` or `master`.
 
 ## License
 
-Dual-licensed under either of:
+Choose either licence for this project.
 
-- Apache License, Version 2.0 (see LICENSE-APACHE)
-- MIT license (see LICENSE-MIT)
+- [Apache License, Version 2.0](LICENSE-APACHE)
+- [MIT License](LICENSE-MIT)
 
 Unless you explicitly state otherwise, any contribution intentionally submitted
 for inclusion in this project by you, as defined in the Apache-2.0 license,
