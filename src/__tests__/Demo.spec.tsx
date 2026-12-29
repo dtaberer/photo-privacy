@@ -41,7 +41,9 @@ describe("Video walkthrough", () => {
     render(<Demo />);
     fireEvent.error(launch());
     expect(screen.getByRole("status")).toHaveTextContent(/unavailable/i);
-    expect(document.querySelector("details")).toHaveAttribute("open");
+    const steps = document.querySelector("details");
+    expect(steps).toHaveAttribute("open");
+    expect(steps).toHaveTextContent(/Crowd mode.*Select area.*Reveal inside.*Download.*visible IDs/i);
   });
 
   it("respects the busy state", () => {
