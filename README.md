@@ -1,9 +1,9 @@
 # Photo Privacy Scrubber
 
-[![Statements](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/dtaberer/photo-privacy/main/docs/badges/statements.json)](docs/badges/statements.json)
-[![Branches](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/dtaberer/photo-privacy/main/docs/badges/branches.json)](docs/badges/branches.json)
-[![Functions](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/dtaberer/photo-privacy/main/docs/badges/functions.json)](docs/badges/functions.json)
-[![Lines](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/dtaberer/photo-privacy/main/docs/badges/lines.json)](docs/badges/lines.json)
+[![Statements](https://img.shields.io/endpoint?url=https://dtaberer.github.io/photo-privacy/badges/statements.json)](https://dtaberer.github.io/photo-privacy/badges/statements.json)
+[![Branches](https://img.shields.io/endpoint?url=https://dtaberer.github.io/photo-privacy/badges/branches.json)](https://dtaberer.github.io/photo-privacy/badges/branches.json)
+[![Functions](https://img.shields.io/endpoint?url=https://dtaberer.github.io/photo-privacy/badges/functions.json)](https://dtaberer.github.io/photo-privacy/badges/functions.json)
+[![Lines](https://img.shields.io/endpoint?url=https://dtaberer.github.io/photo-privacy/badges/lines.json)](https://dtaberer.github.io/photo-privacy/badges/lines.json)
 
 AI Engine which identifies faces and license plates and then automatically redacts those regions. 
 Fast and secure, it runs entirely in your browser. No uploads, no servers, no tracking. Paste, drag‑drop, or pick a photo; tune blur and feather; download the redacted result.
@@ -136,7 +136,7 @@ Suggested next targets:
 
 Regenerate coverage: `npm run coverage:generate`
 
-Coverage badges are generated automatically in CI (see workflow steps: Generate coverage badges). Locally you can refresh them with: `npm run coverage:badge`.
+GitHub Pages publishes the four coverage badges after the build. CI also uploads the JSON files as an artifact.
 
 ### Coverage Ramp Strategy
 
