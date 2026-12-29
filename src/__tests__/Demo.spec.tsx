@@ -1,8 +1,10 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import Demo from "@/components/Demo";
 
 describe("Video walkthrough", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
   function launch() {
     fireEvent.click(screen.getByRole("button", { name: /watch demo/i }));
     return screen.getByLabelText(/how to redact/i);
@@ -14,6 +16,18 @@ describe("Video walkthrough", () => {
     const player = launch();
     expect(player).toHaveAttribute("controls");
     expect(player).toHaveAttribute("src", import.meta.env.BASE_URL + "walkthrough/photo-privacy.mp4");
+  });
+
+  it.each([
+    { matches: true, autoplay: false },
+    { matches: false, autoplay: true },
+  ])("sets autoplay to $autoplay when reduced motion is $matches", ({ matches, autoplay }) => {
+    const matchMedia = vi.fn().mockReturnValue({ matches });
+    vi.stubGlobal("matchMedia", matchMedia);
+    render(<Demo />);
+    const player = launch() as HTMLVideoElement;
+    expect(matchMedia).toHaveBeenCalledWith("(prefers-reduced-motion: reduce)");
+    expect(player.autoplay).toBe(autoplay);
   });
 
   it("removes the player on close", () => {
