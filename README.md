@@ -26,7 +26,7 @@ All detection runs on your device. Images never leave your machine. Models load 
 
 Prereqs
 
-- Node.js 20+ and npm 10+
+- Node.js 26+ and npm 10+
 
 Install dependencies and fetch models/sidecars
 
