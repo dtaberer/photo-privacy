@@ -11,7 +11,7 @@
     "build:verify": "node scripts/verify-ort-dist.mjs",
     "clean:vite": "node -e \"try{require('fs').rmSync('node_modules/.vite',{recursive:true,force:true})}catch(e){}\"",
     "dev:reset": "npm run ort:prep && npm run clean:vite && vite --force",
-    "dev:clean": "rimraf node_modules/.vite && npm run ort:prep && vite --force",
+    "dev:clean": "npm run clean:vite && npm run ort:prep && vite --force",
     "dev": "vite",
     "lint": "eslint \"src/**/*.{ts,tsx}\" --max-warnings=0",
     "lint:fix": "eslint \"src/**/*.{ts,tsx}\" --fix",
@@ -56,18 +56,21 @@
     "@types/testing-library__react": "^10.0.1",
     "@types/testing-library__user-event": "^4.1.1",
     "@vitejs/plugin-react": "^5.0.0",
-    "@vitest/coverage-v8": "^3.2.4",
+    "@vitest/coverage-v8": "^4.1.12",
     "eslint": "^9.33.0",
     "eslint-plugin-react-hooks": "^5.2.0",
     "eslint-plugin-react-refresh": "^0.4.20",
     "globals": "^16.3.0",
-    "jest": "^30.1.3",
-    "jsdom": "^26.1.0",
+    "jsdom": "^31.3.0",
     "playwright": "^1.47.2",
-    "rimraf": "^5.0.5",
     "typescript": "~5.8.3",
     "typescript-eslint": "^8.39.1",
     "vite": "^7.1.2",
-    "vitest": "^3.2.4"
+    "vitest": "^4.1.12"
+  },
+  "overrides": {
+    "@tensorflow/tfjs-core": {
+      "node-fetch": "2.7.0"
+    }
   }
 }

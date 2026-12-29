@@ -12,10 +12,9 @@
     "isolatedModules": true,
     "noEmit": true,
     "jsx": "react-jsx",
-    "types": ["vite/client", "react", "jest", "node"],
-    "baseUrl": ".",
+    "types": ["vite/client", "react", "vitest/globals", "node"],
     "paths": {
-      "@/*": ["src/*"],
+      "@/*": ["./src/*"],
       "@utils": ["./src/components/utils/*"]
     }
   },
