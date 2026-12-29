@@ -64,7 +64,7 @@ export const FaceBlur = forwardRef<BlurHandler, FaceBlurProps>(
     const { blurStrength, confThresh, featherPx } = opts;
 
     const redraw = useCallback(
-      () => {
+      (indices?: ReadonlySet<number>) => {
         const img = imgRef.current;
         const canvas = canvasRef.current;
         const padRatio = FaceBlurConstants.PAD_RATIO;
@@ -88,7 +88,9 @@ export const FaceBlur = forwardRef<BlurHandler, FaceBlurProps>(
           1,
           FaceBlurConstants.MAX_BLUR_PX
         );
-        const filtered = cache.current.filter((b) => (b.score ?? 1) >= confThresh);
+        const filtered = cache.current.filter((b, i) =>
+          indices ? indices.has(i) : (b.score ?? 1) >= confThresh
+        );
         for (const base of filtered) {
           const W = canvas.width,
             H = canvas.height;

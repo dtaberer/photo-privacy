@@ -1,5 +1,6 @@
 import React, {
   useMemo,
+  useLayoutEffect,
   useRef,
   useState,
   useCallback,
@@ -10,7 +11,8 @@ import downloadCanvas from "./utils/download-canvas";
 import LicensePlateBlur from "./LicensePlateBlur";
 import FaceBlur from "./FaceBlur";
 import ControlPanel from "./ControlPanel";
-import { visibleGuides, type Candidate } from "./utils/detection-guides";
+import { reviewRegions, updateChoices, type Choices } from "./utils/selection";
+import { type Candidate } from "./utils/detection-guides";
 import Preview from "./Preview";
 import ActionControls from "./ActionControls";
 import { FileLoader } from "./FileLoader";
@@ -118,61 +120,35 @@ export function PrivacyScrubber() {
     };
   }, []);
 
-  useEffect(() => {
-    if (!previewUrl) return;
+  const [choices, setChoices] = useState<Choices>(new Map());
+  const regions = useMemo(() => [
+    ...reviewRegions("Face", facesOn ? snapshot?.faces ?? [] : [], faceConf, choices),
+    ...reviewRegions("Plate", platesOn ? snapshot?.plates ?? [] : [], plateConf, choices),
+  ], [snapshot, facesOn, platesOn, faceConf, plateConf, choices]);
+  const masks = useMemo(() => {
+    const result = { Face: new Set<number>(), Plate: new Set<number>() };
+    for (const region of regions) if (region.redacted) result[region.kind].add(region.index);
+    return result;
+  }, [regions]);
+  const atLimit = facesOn && (snapshot?.faces.length ?? 0) >= FaceBlurConstants.MAX_DETECTED_FACES;
+
+  // A higher threshold can remove boxes even without a manual reveal.
+  const filteredOut = useMemo(() => {
+    const included = new Set(regions.map(r => r.id));
+    return [
+      ...reviewRegions("Face", facesOn ? snapshot?.faces ?? [] : [], faceDefaults.CONFIDENCE_THRESHOLD, choices),
+      ...reviewRegions("Plate", platesOn ? snapshot?.plates ?? [] : [], plateDefaults.CONFIDENCE_THRESHOLD, choices),
+    ].filter(r => !included.has(r.id)).map(r => r.id);
+  }, [regions, facesOn, platesOn, snapshot, choices]);
+
+  // Commit masks before an export can see the new selection with the previous pixels.
+  useLayoutEffect(() => {
     const cvs = canvasRef.current;
-    const ctx = cvs?.getContext("2d");
-    if (!cvs || !ctx) return;
-
-    // Coalesce rapid changes without waiting for the slider to stop moving.
-    const frame = requestAnimationFrame(() => {
-      ctx.clearRect(0, 0, cvs.width, cvs.height);
-      if (platesOn) plateRef.current?.redraw();
-      if (facesOn) faceRef.current?.redraw();
-      setCanvasVisible(true);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [
-    previewUrl,
-    platesOn,
-    facesOn,
-    plateBlur,
-    plateConf,
-    plateFeather,
-    faceBlur,
-    faceConf,
-    faceFeather,
-  ]);
-
-  // Keep face counter in sync with the Filter slider without re-running detection
-  useEffect(() => {
-    if (!facesOn) return;
-    const handle = faceRef.current;
-    if (!handle) return;
-    try {
-      const count = handle.getFilteredCount?.(faceConf);
-      if (typeof count === "number") {
-        setPerfFaces((prev) => ({ ...prev, count }));
-      }
-    } catch {
-      // ignore
-    }
-  }, [facesOn, faceConf, setPerfFaces]);
-
-  // Keep plate counter in sync with the Filter slider without re-running detection
-  useEffect(() => {
-    if (!platesOn) return;
-    const handle = plateRef.current;
-    if (!handle) return;
-    try {
-      const count = handle.getFilteredCount?.(plateConf);
-      if (typeof count === "number") {
-        setPerfPlates((prev) => ({ ...prev, count }));
-      }
-    } catch {
-      // ignore
-    }
-  }, [platesOn, plateConf, setPerfPlates]);
+    if (!snapshot || !cvs || busy) return;
+    cvs.getContext("2d")?.clearRect(0, 0, cvs.width, cvs.height);
+    if (platesOn) plateRef.current?.redraw(masks.Plate);
+    if (facesOn) faceRef.current?.redraw(masks.Face);
+  }, [snapshot, busy, masks, platesOn, facesOn, plateBlur, plateFeather, faceBlur, faceFeather]);
 
   // null means this image has never been scrubbed. Zero matches is a valid cache.
   const [scanned, setScanned] = useState<{ plates: boolean; faces: boolean } | null>(null);
@@ -199,7 +175,8 @@ export function PrivacyScrubber() {
 
     scanning.current = true;
     try {
-      if (import.meta.env.DEV) setSnapshot(null);
+      setSnapshot(null);
+      if (refresh) setChoices(new Map());
       setBusy(true);
       // Allow React to commit busy=true and paint spinner before we block
       await Promise.resolve();
@@ -229,12 +206,10 @@ export function PrivacyScrubber() {
         }
       }
       setScanned(cache);
-      if (import.meta.env.DEV) {
-        setSnapshot({
-          faces: faceRef.current?.getDetections?.() ?? [],
-          plates: plateRef.current?.getDetections?.() ?? [],
-        });
-      }
+      setSnapshot({
+        faces: cache.faces ? faceRef.current?.getDetections?.() ?? [] : [],
+        plates: cache.plates ? plateRef.current?.getDetections?.() ?? [] : [],
+      });
     } catch (e) {
       setScanned({ plates: false, faces: false });
       console.log(
@@ -285,7 +260,8 @@ export function PrivacyScrubber() {
   const onFilePickHandler = useCallback(
     (file: File): void => {
       if (scanning.current) return;
-      if (import.meta.env.DEV) setSnapshot(null);
+      setSnapshot(null);
+      setChoices(new Map());
       resetDetections();
       setCanvasVisible(false);
       clearCanvas();
@@ -303,7 +279,17 @@ export function PrivacyScrubber() {
     const base = imgRef.current;
     const overlay = canvasRef.current;
 
-    if (!base || !overlay) return;
+    if (!base || !overlay || scanning.current || failed || !snapshot) return;
+    const visible = regions.filter(r => !r.redacted).map(r => r.id);
+    const warnings = [
+      visible.length && "Left visible: " + visible.join(", "),
+      filteredOut.length && "Excluded by confidence: " + filteredOut.join(", "),
+      !facesOn && "Face redaction is off.",
+      !platesOn && "License plate redaction is off.",
+      atLimit && "Face detection limit reached. Other faces may be visible.",
+      !regions.length && "No active detections.",
+    ].filter(Boolean);
+    if (warnings.length && !window.confirm(warnings.join("\n") + "\nDownload this photo anyway?")) return;
     const W = overlay.width;
     const H = overlay.height;
 
@@ -326,7 +312,7 @@ export function PrivacyScrubber() {
     const filename = `${baseName}-redacted.${safeExt}`;
 
     downloadCanvas(out, filename, mime, 0.92);
-  }, [origName]);
+  }, [origName, snapshot, failed, regions, filteredOut, facesOn, platesOn, atLimit]);
 
   useEffect(() => {
     return () => {
@@ -368,10 +354,10 @@ export function PrivacyScrubber() {
           imgSize={imgSize}
           setImgSize={setImgSize}
           canvasRef={canvasRef}
-          guides={import.meta.env.DEV && snapshot ? [
-            ...visibleGuides("Face", facesOn ? snapshot.faces : [], faceConf),
-            ...visibleGuides("Plate", platesOn ? snapshot.plates : [], plateConf),
-          ] : undefined}
+          regions={snapshot ? regions : undefined}
+          change={(targets, value) => setChoices(prev => updateChoices(prev, targets, value))}
+          atLimit={atLimit}
+          excluded={filteredOut.length}
           title="Preview"
           previewUrl={previewUrl ?? null}
           badgeList={[...badgeList]}
@@ -408,7 +394,7 @@ export function PrivacyScrubber() {
                     onClickDownloadHandler={onDownloadHandler}
                     busy={busy && !!previewUrl}
                     disabled={!previewUrl || busy}
-                    downloadDisabled={Boolean(failed)}
+                    downloadDisabled={!snapshot || Boolean(failed)}
                   />
                   {!busy && failed && (
                     <p role="alert" className="mt-2 mb-0">
@@ -441,7 +427,7 @@ export function PrivacyScrubber() {
                             } as React.CSSProperties)
                       }
                     >
-                      {`${perfPlates.count} · ${fmtMs(perfPlates.total)}`}
+                      {`${masks.Plate.size} · ${fmtMs(perfPlates.total)}`}
                     </span>
                   </div>
                 </div>
@@ -470,7 +456,7 @@ export function PrivacyScrubber() {
                             } as React.CSSProperties)
                       }
                     >
-                      {`${perfFaces.count} · ${fmtMs(perfFaces.total)}`}
+                      {`${masks.Face.size} · ${fmtMs(perfFaces.total)}`}
                     </span>
                   </div>
                 </div>
@@ -483,7 +469,7 @@ export function PrivacyScrubber() {
                     busy={busy}
                     confVal={plateConf}
                     controlName="License Plate Redaction"
-                    count={perfPlates.count}
+                    count={masks.Plate.size}
                     setBlurVal={setPlateBlur}
                     setThreshVal={setPlateConf}
                     featherVal={plateFeather}
@@ -499,7 +485,7 @@ export function PrivacyScrubber() {
                     busy={busy}
                     confVal={faceConf}
                     controlName="Facial Redaction"
-                    count={perfFaces.count}
+                    count={masks.Face.size}
                     setBlurVal={setFaceBlur}
                     setThreshVal={setFaceConf}
                     featherVal={faceFeather}
