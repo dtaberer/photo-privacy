@@ -33,6 +33,30 @@ Try the same synthetic photos we used to test the app. Open a photo below, copy 
 - **Crowd mode.** Zoom, pan, filter and sort detections. Use **Select area** to change a group across multiple pages.
 - **Clean downloads.** Save a JPEG or PNG with `-redacted` added to its name. The copy includes the selected blurs. Cards, labels and boxes stay in the editor.
 
+## Things to come
+
+### Photo Privacy Scrubber 2.0 — Privacy Studio
+
+The next generation of Photo Privacy Scrubber is currently in the design phase, introducing a sophisticated photographic editing workspace whilst preserving its privacy-first, on-device AI architecture.
+
+![Photo Privacy Scrubber 2.0 — Privacy Studio design concept with rotary controls, redaction method selectors, image comparison and detection review cards](.github/screenshots/privacy-studio-concept.jpg)
+
+*Preview of the proposed Privacy Studio interface. Features shown are design concepts and are not yet available in the current release.*
+
+Planned enhancements include:
+
+- A refined, professional editing workspace with a distinctive dark navy and teal design.
+- Precision rotary controls supporting mouse-wheel, keyboard and numerical adjustments.
+- Independent redaction methods, including Gaussian blur, pixelation and opaque masking.
+- Interactive before-and-after image comparison.
+- Enhanced detection review and manual redaction tools.
+- Improved accessibility, responsive layouts and privacy safeguards.
+- Intelligent text and personally identifiable information (PII) detection.
+
+All image processing and AI inference will continue to take place locally within the user's browser.
+
+Follow the development of Privacy Studio through [EPIC-01 — Visual Identity & Design System](https://github.com/dtaberer/photo-privacy/issues/32).
+
 ## Reviewing a busy street
 
 Look behind the taxi at the silver car. The first pass missed its yellow plate. At the same 27% plate confidence and 66% face confidence, Deep Scan picked it up along with other small details.
