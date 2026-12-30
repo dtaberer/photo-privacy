@@ -18,14 +18,8 @@ import "./review.css";
 type Sources = {
   imgRef: RefObject<HTMLImageElement | null>;
 };
-export type ReviewTools = {
-  manual: (Box & { id: string })[];
-  add: (box: Box) => void;
-  remove: (id: string) => void;
-  status: string;
-};
 type Props = Sources & {
-  tools?: ReviewTools;
+  scanStatus?: string;
   children: ReactNode;
   regions?: Region[];
   change?: Change;
@@ -43,61 +37,6 @@ function bounds(box: Box, size: Size) {
     width: (100 * box.w) / size.w + "%",
     height: (100 * box.h) / size.h + "%",
   };
-}
-
-function ManualCoverEditor({ size, preview, add, cancel }: {
-  size: Size;
-  preview: (box: Box | null) => void;
-  add: (box: Box) => void;
-  cancel: () => void;
-}) {
-  function read(form: HTMLFormElement) {
-    const data = new FormData(form);
-    const x = Number(data.get("x")), y = Number(data.get("y"));
-    const w = Number(data.get("w")), h = Number(data.get("h"));
-    if (!form.checkValidity() || x + w > size.w || y + h > size.h) return null;
-    return { x, y, w, h };
-  }
-  const [outside, setOutside] = useState(false);
-  return (
-    <form
-      className="manual-editor"
-      aria-label="Manual cover coordinates"
-      onChange={(event) => {
-        const form = event.currentTarget;
-        const box = read(form);
-        setOutside(!box && form.checkValidity());
-        preview(box);
-      }}
-      onKeyDown={(event) => {
-        if (event.key === "Escape") {
-          event.preventDefault();
-          cancel();
-        }
-      }}
-      onSubmit={(event) => {
-        event.preventDefault();
-        const box = read(event.currentTarget);
-        if (box) add(box);
-      }}
-    >
-      <small>Enter pixels from the top left of the full photo ({size.w} × {size.h}).</small>
-      {([
-        ["x", "Left", 0, size.w - 1],
-        ["y", "Top", 0, size.h - 1],
-        ["w", "Width", 1, size.w],
-        ["h", "Height", 1, size.h],
-      ] as const).map(([name, label, min, max]) => (
-        <label key={name}>
-          {label}
-          <input type="number" name={name} min={min} max={max} required />
-        </label>
-      ))}
-      <button type="submit" disabled={outside}>Add cover</button>
-      <button type="button" onClick={cancel}>Cancel</button>
-      {outside && <small role="alert">Keep the entire cover inside the photo.</small>}
-    </form>
-  );
 }
 
 function Crop({ box, imgRef }: Sources & { box: Region }) {
@@ -124,7 +63,7 @@ function Crop({ box, imgRef }: Sources & { box: Region }) {
 }
 
 export default function RegionReview({
-  tools,
+  scanStatus,
   children,
   regions,
   change,
@@ -141,8 +80,6 @@ export default function RegionReview({
   const [focus, setFocus] = useState("");
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
-  const manualButton = useRef<HTMLButtonElement>(null);
-  const [manualMode, setManualMode] = useState(false);
   const [drawing, setDrawing] = useState(false);
   const [area, setArea] = useState<Box | null>(null);
   const drag = useRef<{
@@ -161,7 +98,6 @@ export default function RegionReview({
   const [previousContext, setPreviousContext] = useState(context);
   if (previousContext !== context) {
     setPreviousContext(context);
-    setManualMode(false);
     drag.current = null;
     setDrawing(false);
     setArea(null);
@@ -179,10 +115,9 @@ export default function RegionReview({
   const visible = all.filter((r) => !r.redacted);
   const inside = area ? scope.filter((r) => inArea(r, area)) : [];
   const scale = active ? zoom : 1;
-  const canDraw = manualMode || (crowd && drawing);
+  const canDraw = crowd && drawing;
   function clear() {
     drag.current = null;
-    setManualMode(false);
     setDrawing(false);
     setArea(null);
   }
@@ -223,11 +158,6 @@ export default function RegionReview({
         w: Math.abs(px(x) - px(start.x)),
         h: Math.abs(py(y) - py(start.y)),
       };
-      if (manualMode && e.type === "pointerup") {
-        if (rectangle.w >= 1 && rectangle.h >= 1) tools?.add(rectangle);
-        clear();
-        return;
-      }
       setArea(rectangle);
     } else {
       setPan({
@@ -284,7 +214,7 @@ export default function RegionReview({
         <div className="review-bar">
           <strong aria-live="polite">
             {crowd ? "Crowd mode · " : ""}
-            {all.length - visible.length + (tools?.manual.length ?? 0)} redacted
+            {all.length - visible.length} redacted
             · {visible.length} visible
           </strong>
           <button
@@ -294,34 +224,6 @@ export default function RegionReview({
           >
             {show ? "Hide" : "Show"} boxes
           </button>
-          {tools && (
-            <button
-              type="button"
-              ref={manualButton}
-              aria-pressed={manualMode}
-              onClick={() => {
-                clear();
-                setManualMode(!manualMode);
-              }}
-            >
-              Manual redaction
-            </button>
-          )}
-          {manualMode && tools && (
-            <ManualCoverEditor
-              size={size}
-              preview={setArea}
-              add={(box) => {
-                tools.add(box);
-                clear();
-                manualButton.current?.focus();
-              }}
-              cancel={() => {
-                clear();
-                manualButton.current?.focus();
-              }}
-            />
-          )}
           {crowd && (
             <button
               type="button"
@@ -356,17 +258,15 @@ export default function RegionReview({
             </button>
           </div>
           <small>
-            {manualMode
-              ? "Drag a rectangle or enter coordinates to cover a detail in the download"
-              : drawing
-                ? "Drag around detection centres"
-                : zoom > 1
-                  ? "Drag the photo to pan"
-                  : crowd
-                    ? "Largest faces appear first by default"
-                    : "Zoom in to check details"}
+            {drawing
+              ? "Drag around detection centres"
+              : zoom > 1
+                ? "Drag the photo to pan"
+                : crowd
+                  ? "Largest faces appear first by default"
+                  : "Zoom in to check details"}
           </small>
-          {tools?.status && <span role="status">{tools.status}</span>}
+          {scanStatus && <span role="status">{scanStatus}</span>}
           {excluded > 0 && (
             <strong className="review-warning">
               {excluded} excluded by higher confidence settings
@@ -413,16 +313,6 @@ export default function RegionReview({
             }}
           >
             {show && result.items.map((r) => button(r, true))}
-            {show &&
-              tools?.manual.map((m) => (
-                <div
-                  key={m.id}
-                  className="manual-guide"
-                  style={bounds(m, size)}
-                >
-                  <span>{m.id}</span>
-                </div>
-              ))}
             {area && <div className="review-rect" style={bounds(area, size)} />}
           </div>
         )}
@@ -433,20 +323,6 @@ export default function RegionReview({
             <small className="review-hint">
               Cards show original details. Faded cards are blurred in the photo and download.
             </small>
-          )}
-          {!!tools?.manual.length && (
-            <div className="review-bar">
-              <strong>Manual covers</strong>
-              {tools.manual.map((m) => (
-                <button
-                  type="button"
-                  key={m.id}
-                  onClick={() => tools.remove(m.id)}
-                >
-                  Remove {m.id}
-                </button>
-              ))}
-            </div>
           )}
           {crowd && area && !canDraw && (
             <div className="review-bar">
@@ -597,7 +473,7 @@ export default function RegionReview({
           </div>
           <small>
             {all.length
-              ? "Select a box or card to toggle blur. Manual choices override confidence. "
+              ? "Select a box or card to toggle blur. Individual choices override confidence. "
               : "No active detections. "}
             {crowd &&
               "Area and bulk actions cover all pages and sizes of the selected type. "}

@@ -399,32 +399,4 @@ describe("Redaction safeguards", () => {
     expect(download()).toBeDisabled();
     expect(screen.queryByRole("button", { name: /Card F1 / })).toBeNull();
   });
-
-  it("rounds a manual cover outwards, preserves it on rescan and removes it on request", async () => {
-    scrub();
-    await screen.findByRole("button", { name: "Manual redaction" });
-    const view = document.querySelector(".review-window")!;
-    const overlay = view.querySelector("canvas")!;
-    const ctx = overlay.getContext("2d")!;
-    const canvas: { getContext(kind: "2d"): CanvasRenderingContext2D | null } = overlay;
-    vi.spyOn(canvas, "getContext").mockReturnValue(ctx);
-    vi.spyOn(view, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 400, 400));
-    Object.assign(view, { setPointerCapture: vi.fn() });
-    const pointer = { pointerId: 1, isPrimary: true, button: 0 };
-    fireEvent.click(button(/manual redaction/i));
-    fireEvent.pointerDown(view, { ...pointer, clientX: 41, clientY: 82 });
-    fireEvent.pointerUp(view, { ...pointer, clientX: 119, clientY: 163 });
-    expect(ctx.fillRect).toHaveBeenCalledWith(10, 20, 20, 21);
-    expect(view.querySelector(".manual-guide")).toHaveTextContent("M1");
-    vi.mocked(ctx.fillRect).mockClear();
-    scrub();
-    await screen.findByRole("button", { name: "Remove M1" });
-    expect(ctx.fillRect).toHaveBeenCalledWith(10, 20, 20, 21);
-    vi.mocked(ctx.fillRect).mockClear();
-    vi.mocked(ctx.clearRect).mockClear();
-    fireEvent.click(button(/remove M1/i));
-    expect(ctx.clearRect).toHaveBeenCalled();
-    expect(ctx.fillRect).not.toHaveBeenCalled();
-    expect(view.querySelector(".manual-guide")).toBeNull();
-  });
 });

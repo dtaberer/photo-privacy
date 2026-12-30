@@ -6,7 +6,6 @@ const BASE =
   "/";
 const basePath = BASE.endsWith("/") ? BASE : `${BASE}/`;
 
-export const USE_MANUAL_REDACTOR = false; // set to true to enable the manual redactor component
 export interface FaceBlurConstants {
   BLUR_DENSITY: number; // higher = more blur
   CONFIDENCE_THRESHOLD: number; // min confidence to consider a detection

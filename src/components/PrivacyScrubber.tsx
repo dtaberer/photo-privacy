@@ -16,13 +16,11 @@ import { type Candidate } from "./utils/detection-guides";
 import Preview from "./Preview";
 import ActionControls from "./ActionControls";
 import { FileLoader } from "./FileLoader";
-import PlateRedactor, { PlateRedactorHandle } from "./PlateRedactor";
 import {
   FaceBlurConstants,
   PERFORMANCE_REPORT_ZEROS,
   IMAGE_SIZE,
   LicensePlateBlurConstants,
-  USE_MANUAL_REDACTOR,
 } from "@/config/constants";
 import { Box, Size, BlurHandler } from "@/types/detector-types";
 
@@ -83,8 +81,6 @@ export function PrivacyScrubber() {
   const canvasRef = useRef<HTMLCanvasElement>(null!);
   const faceRef = useRef<BlurHandler<Box> | null>(null);
   const plateRef = useRef<BlurHandler<Box> | null>(null);
-  const plateRedactorRef = useRef<PlateRedactorHandle | null>(null);
-
 
   useEffect(() => {
     // Align preview placeholder height to right pane bottom on first load
@@ -120,8 +116,6 @@ export function PrivacyScrubber() {
     };
   }, []);
 
-  const [manual, setManual] = useState<(Box & { id: string })[]>([]);
-  const nextManual = useRef(1);
   const [deepStatus, setDeepStatus] = useState("");
   const [drawError, setDrawError] = useState(false);
   const [choices, setChoices] = useState<Choices>(new Map());
@@ -140,7 +134,7 @@ export function PrivacyScrubber() {
   const atLimit =
     facesOn && (snapshot?.faceLimit ?? ((snapshot?.faces.length ?? 0) >= FaceBlurConstants.MAX_DETECTED_FACES));
 
-  // A higher threshold can remove boxes even without a manual reveal.
+  // A higher threshold can remove boxes even without an individual reveal.
   const filteredOut = useMemo(() => {
     const included = new Set(regions.map((r) => r.id));
     return [
@@ -171,8 +165,6 @@ export function PrivacyScrubber() {
       ctx.clearRect(0, 0, cvs.width, cvs.height);
       if (platesOn) plateRef.current?.redraw(masks.Plate);
       if (facesOn) faceRef.current?.redraw(masks.Face);
-      ctx.fillStyle = "#081523";
-      for (const m of manual) ctx.fillRect(m.x, m.y, m.w, m.h);
       setDrawError(false);
     } catch (error) {
       console.error("Redaction failed", error);
@@ -181,7 +173,6 @@ export function PrivacyScrubber() {
   }, [
     snapshot,
     busy,
-    manual,
     masks,
     platesOn,
     facesOn,
@@ -258,9 +249,6 @@ export function PrivacyScrubber() {
         if (refresh || !cache.plates) {
           cache.plates = await scan("plates");
           if (!cache.plates) setPerfPlates(PERFORMANCE_REPORT_ZEROS);
-          void plateRedactorRef.current?.prefillFromDetections(
-            cache.plates ? plateRef.current?.getDetections?.() ?? [] : []
-          );
         } else {
           await plateRef.current?.redraw();
         }
@@ -333,8 +321,6 @@ export function PrivacyScrubber() {
       if (scanning.current) return;
       setSnapshot(null);
       setChoices(new Map());
-      setManual([]);
-      nextManual.current=1;
       setDeepStatus("");
       setDrawError(false);
       resetDetections();
@@ -429,23 +415,7 @@ export function PrivacyScrubber() {
           imgSize={imgSize}
           setImgSize={setImgSize}
           canvasRef={canvasRef}
-          tools={{
-            manual,
-            add: (box) => {
-              const x = Math.floor(box.x),
-                y = Math.floor(box.y);
-              const cover = {
-                x,
-                y,
-                w: Math.ceil(box.x + box.w) - x,
-                h: Math.ceil(box.y + box.h) - y,
-                id: "M" + nextManual.current++,
-              };
-              setManual((prev) => [...prev, cover]);
-            },
-            remove: (id) => setManual((prev) => prev.filter((m) => m.id !== id)),
-            status: deepStatus,
-          }}
+          scanStatus={deepStatus}
           regions={snapshot ? regions : undefined}
           change={(targets, value) => setChoices((prev) => updateChoices(prev, targets, value))}
           atLimit={atLimit}
@@ -459,15 +429,6 @@ export function PrivacyScrubber() {
           initialHeight={initialPreviewHeight}
           headerRef={leftHeaderRef}
         />
-        {USE_MANUAL_REDACTOR && previewUrl && (
-          <PlateRedactor
-            ref={plateRedactorRef}
-            imageURL={previewUrl!}
-            blurVal={plateBlur}
-            width={900}
-            height={600}
-          />
-        )}
 
         <Col lg={4}>
           <div ref={rightPaneRef} className="sticky-top sticky-offset-1">
