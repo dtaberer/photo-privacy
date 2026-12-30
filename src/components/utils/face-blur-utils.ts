@@ -1,3 +1,4 @@
+import { supportsBlur, softwareBlur } from "./portable-blur";
 import { v4 as uuidv4 } from "uuid";
 import { FaceBlurConstants } from "@/config/constants";
 
@@ -156,7 +157,7 @@ export function blurPatchWithFeather(
   src.width = sw;
   src.height = sh;
   const sctx = src.getContext("2d");
-  if (!sctx) return;
+  if (!sctx) throw new Error("Redaction canvas unavailable");
   // When close to edges, ensure we only sample inside the source image.
   sctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
 
@@ -165,10 +166,13 @@ export function blurPatchWithFeather(
   blurred.width = sw;
   blurred.height = sh;
   const bctx = blurred.getContext("2d");
-  if (!bctx) return;
+  if (!bctx) throw new Error("Redaction canvas unavailable");
   const total = Math.max(0, Math.round(blurPx));
   if (total <= 0) {
     bctx.drawImage(src, 0, 0);
+  } else if (!supportsBlur()) {
+    bctx.drawImage(src, 0, 0);
+    softwareBlur(bctx, total);
   } else {
     // Empirically, very large kernels can behave oddly on some drivers.
     // Split into smaller passes and re-apply to the accumulated result.
@@ -190,6 +194,7 @@ export function blurPatchWithFeather(
           tctx.drawImage(blurred, 0, 0);
           bctx.drawImage(tmp, 0, 0);
         }
+        tmp.width = 0;
       }
     }
     bctx.filter = "none";
@@ -200,7 +205,7 @@ export function blurPatchWithFeather(
   mask.width = sw;
   mask.height = sh;
   const mctx = mask.getContext("2d");
-  if (!mctx) return;
+  if (!mctx) throw new Error("Redaction canvas unavailable");
 
   const cx = x - sx + w / 2;
   const cy = y - sy + h / 2;
@@ -237,6 +242,7 @@ export function blurPatchWithFeather(
 
   // paint onto destination
   ctx.drawImage(blurred, sx, sy);
+  src.width = mask.width = blurred.width = 0;
 }
 
 export function isFaceApiNS(x: unknown): x is FaceApiCompatNS {

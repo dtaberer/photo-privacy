@@ -1,3 +1,4 @@
+import { mergePlates, tiles } from "./utils/deep-scan";
 import React, {
   forwardRef,
   useImperativeHandle,
@@ -40,7 +41,7 @@ interface LicensePlateBlurProps {
 }
 
 async function ensurePlateSession(
-  modelUrl: string
+  modelUrl: string,
 ): Promise<{ plateSession: ort.InferenceSession; plateInputName: string }> {
   if (plateSession) return { plateSession, plateInputName };
   ortForceBasicWasm();
@@ -59,38 +60,108 @@ export const LicensePlateBlur = forwardRef<BlurHandler, LicensePlateBlurProps>(
     const runningRef = useRef(false);
 
     const cache = useRef<BoxWithConf[]>([]);
-    const redraw = useCallback((indices?: ReadonlySet<number>) => {
-      const img = imgRef.current;
-      const canvas = canvasRef.current;
-      if (!img || !canvas) return;
+    const redraw = useCallback(
+      (indices?: ReadonlySet<number>) => {
+        const img = imgRef.current;
+        const canvas = canvasRef.current;
+        if (!img || !canvas) return;
 
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) throw new Error("Redaction canvas unavailable");
 
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-      const filtered = indices
-        ? cache.current.filter((_, i) => indices.has(i))
-        : filterByMinConf<BoxWithConf>(cache.current, opts.confThresh);
-      for (const b of filtered) {
-        const sx = Math.max(0, Math.floor(b.x));
-        const sy = Math.max(0, Math.floor(b.y));
-        const sw = Math.min(canvas.width - sx, Math.ceil(b.w));
-        const sh = Math.min(canvas.height - sy, Math.ceil(b.h));
-        if (sw > 0 && sh > 0) {
-          blurPatchWithFeather(
-            ctx,
-            img as HTMLImageElement,
-            sx,
-            sy,
-            sw,
-            sh,
-            opts.blurStrength,
-            opts.featherPx ?? 0
-          );
+        const filtered = indices
+          ? cache.current.filter((_, i) => indices.has(i))
+          : filterByMinConf<BoxWithConf>(cache.current, opts.confThresh);
+        for (const b of filtered) {
+          const sx = Math.max(0, Math.floor(b.x));
+          const sy = Math.max(0, Math.floor(b.y));
+          const sw = Math.min(canvas.width - sx, Math.ceil(b.x + b.w) - sx);
+          const sh = Math.min(canvas.height - sy, Math.ceil(b.y + b.h) - sy);
+          if (sw > 0 && sh > 0) {
+            blurPatchWithFeather(
+              ctx,
+              img as HTMLImageElement,
+              sx,
+              sy,
+              sw,
+              sh,
+              opts.blurStrength,
+              opts.featherPx ?? 0,
+            );
+          }
         }
-      }
-    }, [canvasRef, imgRef, opts.blurStrength, opts.confThresh, opts.featherPx]);
+      },
+      [canvasRef, imgRef, opts.blurStrength, opts.confThresh, opts.featherPx],
+    );
+
+    const deepScan = useCallback(
+      async (progress?: (index: number, total: number) => void) => {
+        const img = imgRef.current;
+        if (!img || runningRef.current)
+          throw new Error("Plate scanner unavailable");
+        runningRef.current = true;
+        try {
+          const { plateSession, plateInputName } = await ensurePlateSession(
+            LicensePlateBlurConstants.MODEL_URL,
+          );
+          const S = LicensePlateBlurConstants.MODEL_SIZE;
+          const extra: BoxWithConf[] = [];
+          const sections = tiles({
+            w: img.naturalWidth,
+            h: img.naturalHeight,
+          });
+          for (const [i, tile] of sections.entries()) {
+            progress?.(i + 1, sections.length);
+            await new Promise<void>((resolve) =>
+              requestAnimationFrame(() => resolve()),
+            );
+            const { input, scale, pad } = letterbox(img, S, tile);
+            const tensor = new ort.Tensor("float32", input, [1, 3, S, S]);
+            try {
+              const out = await plateSession.run({ [plateInputName]: tensor });
+              try {
+                const { data, dims } = get2D(
+                  firstValue(out) as unknown as Tensor,
+                );
+                const boxes = parseYolo(data, dims, {
+                  conf: LicensePlateBlurConstants.CONFIDENCE_THRESHOLD,
+                  pad,
+                  scale,
+                  padRatio: LicensePlateBlurConstants.PAD_RATIO,
+                });
+                for (const b of nms(
+                  boxes,
+                  LicensePlateBlurConstants.IOU_THRESHOLD,
+                )) {
+                  const x = Math.max(0, b.x),
+                    y = Math.max(0, b.y);
+                  const w = Math.min(tile.w, b.x + b.w) - x,
+                    h = Math.min(tile.h, b.y + b.h) - y;
+                  if (w > 0 && h > 0)
+                    extra.push({
+                      x: x + tile.x,
+                      y: y + tile.y,
+                      w,
+                      h,
+                      conf: b.conf,
+                    });
+                }
+              } finally {
+                Object.values(out).forEach((o) => o.dispose());
+              }
+            } finally {
+              tensor.dispose();
+            }
+          }
+          cache.current = mergePlates(cache.current, extra);
+        } finally {
+          runningRef.current = false;
+        }
+      },
+      [imgRef],
+    );
 
     const run = useCallback(async () => {
       if (runningRef.current) return false;
@@ -98,14 +169,14 @@ export const LicensePlateBlur = forwardRef<BlurHandler, LicensePlateBlurProps>(
       try {
         // Yield to the browser so UI (spinner) can paint before heavy sync work
         await new Promise<void>((resolve) =>
-          requestAnimationFrame(() => resolve())
+          requestAnimationFrame(() => resolve()),
         );
         const img = imgRef.current;
         const canvas = canvasRef.current;
         if (!img || !canvas || !canvas.getContext("2d")) return false;
 
         const { plateSession, plateInputName } = await ensurePlateSession(
-          LicensePlateBlurConstants.MODEL_URL
+          LicensePlateBlurConstants.MODEL_URL,
         );
 
         const t0 = performance.now();
@@ -138,7 +209,7 @@ export const LicensePlateBlur = forwardRef<BlurHandler, LicensePlateBlurProps>(
         });
         cache.current = nms(
           raw,
-          LicensePlateBlurConstants.IOU_THRESHOLD
+          LicensePlateBlurConstants.IOU_THRESHOLD,
         ) as BoxWithConf[];
 
         redraw();
@@ -146,7 +217,7 @@ export const LicensePlateBlur = forwardRef<BlurHandler, LicensePlateBlurProps>(
         const t3 = performance.now();
         const filteredCount = filterByMinConf<BoxWithConf>(
           cache.current,
-          opts.confThresh
+          opts.confThresh,
         ).length;
         opts.setPerfReport({
           count: filteredCount,
@@ -172,20 +243,27 @@ export const LicensePlateBlur = forwardRef<BlurHandler, LicensePlateBlurProps>(
       ref,
       () => ({
         run,
+        deepScan,
         redraw,
         getDetections: () =>
-          cache.current.map(({ x, y, w, h, conf }) => ({ x, y, w, h, score: conf })),
+          cache.current.map(({ x, y, w, h, conf }) => ({
+            x,
+            y,
+            w,
+            h,
+            score: conf,
+          })),
         getFilteredCount: (conf: number) =>
           filterByMinConf<BoxWithConf>(cache.current, conf).length,
         reset: () => {
           cache.current = [];
         },
       }),
-      [run, redraw]
+      [run, redraw, deepScan],
     );
 
     return null;
-  }
+  },
 );
 
 export default LicensePlateBlur;

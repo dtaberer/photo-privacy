@@ -15,6 +15,9 @@ describe("Video walkthrough", () => {
     expect(document.querySelector("video")).toBeNull();
     const player = launch();
     expect(player).toHaveAttribute("controls");
+    expect((player as HTMLVideoElement).muted).toBe(false);
+    expect(player).toHaveAttribute("playsinline");
+    expect(screen.getByText("Photo Privacy in 48 seconds")).toBeInTheDocument();
     expect(player).toHaveAttribute("src", import.meta.env.BASE_URL + "walkthrough/photo-privacy.mp4");
   });
 
@@ -43,6 +46,7 @@ describe("Video walkthrough", () => {
     expect(screen.getByRole("status")).toHaveTextContent(/unavailable/i);
     const steps = document.querySelector("details");
     expect(steps).toHaveAttribute("open");
+    expect(steps).toHaveTextContent(/Deep Scan.*License plates.*Blur Strength.*faded card/i);
     expect(steps).toHaveTextContent(/Crowd mode.*Select area.*Reveal inside.*Download.*visible IDs/i);
   });
 

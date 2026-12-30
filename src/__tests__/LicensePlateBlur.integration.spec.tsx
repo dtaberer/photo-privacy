@@ -22,6 +22,7 @@ const filterByMinConfMock = vi.fn(
 vi.mock("@/components/utils/license-plate-blur-utils", () => ({
   __esModule: true,
   letterbox: letterboxMock,
+  iou: vi.fn(() => 0),
   nms: vi.fn((boxes: unknown) => boxes),
   firstValue: vi.fn((out: Record<string, unknown>) => Object.values(out)[0]),
   parseYolo: parseYoloMock,
@@ -31,10 +32,11 @@ vi.mock("@/components/utils/license-plate-blur-utils", () => ({
 }));
 
 const runMock = vi.fn().mockResolvedValue({
-  out0: { data: new Float32Array([1, 2, 3]), dims: [1, 3] },
+  out0: { dispose: vi.fn(), data: new Float32Array([1, 2, 3]), dims: [1, 3] },
 });
 
 class FakeTensor {
+  dispose = vi.fn();
   constructor(
     public type: string,
     public data: Float32Array,
@@ -162,6 +164,32 @@ describe("LicensePlateBlur integration", () => {
     handleRef.current?.redraw(new Set([1]));
     expect(blurPatchMock).toHaveBeenCalledTimes(1);
     expect(handleRef.current?.getDetections()).toHaveLength(2);
+
+    Object.defineProperties(img, {
+      naturalWidth: { value: 640 },
+      naturalHeight: { value: 480 },
+    });
+    const original = handle?.getDetections();
+    const pendingScan = handle?.deepScan?.();
+    await expect(handle?.deepScan?.()).rejects.toThrow("Plate scanner unavailable");
+    await pendingScan;
+    expect(createOrtSessionMock).toHaveBeenCalledTimes(1);
+    expect(handle?.getDetections().slice(0,2)).toEqual(original);
+    // The final tile starts at (390,230) and the first local box at (10,12).
+    expect(handle?.getDetections()).toContainEqual(
+      expect.objectContaining({ x:400, y:242, score:0.9 })
+    );
+    const previous = handle?.getDetections();
+    runMock.mockRejectedValueOnce(new Error("tile failed"));
+    await expect(handle?.deepScan?.()).rejects.toThrow("tile failed");
+    expect(handle?.getDetections()).toEqual(previous);
+
+    // Outward rounding must include the last partial pixel on both axes.
+    parseYoloMock.mockReturnValueOnce([{ x: 10.75, y: 12.75, w: 40.5, h: 18.5, conf: 0.9 }]);
+    await handle?.run();
+    expect(blurPatchMock).toHaveBeenLastCalledWith(
+      expect.anything(), img, 10, 12, 42, 20, expect.any(Number), expect.any(Number),
+    );
 
     act(() => {
       handleRef.current?.reset();

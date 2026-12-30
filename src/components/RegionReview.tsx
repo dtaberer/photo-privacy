@@ -16,10 +16,16 @@ import {
 import "./review.css";
 
 type Sources = {
-  canvasRef: RefObject<HTMLCanvasElement | null>;
   imgRef: RefObject<HTMLImageElement | null>;
 };
+export type ReviewTools = {
+  manual: (Box & { id: string })[];
+  add: (box: Box) => void;
+  remove: (id: string) => void;
+  status: string;
+};
 type Props = Sources & {
+  tools?: ReviewTools;
   children: ReactNode;
   regions?: Region[];
   change?: Change;
@@ -39,50 +45,92 @@ function bounds(box: Box, size: Size) {
   };
 }
 
-function Crop({ box, canvasRef, imgRef }: Sources & { box: Region }) {
+function ManualCoverEditor({ size, preview, add, cancel }: {
+  size: Size;
+  preview: (box: Box | null) => void;
+  add: (box: Box) => void;
+  cancel: () => void;
+}) {
+  function read(form: HTMLFormElement) {
+    const data = new FormData(form);
+    const x = Number(data.get("x")), y = Number(data.get("y"));
+    const w = Number(data.get("w")), h = Number(data.get("h"));
+    if (!form.checkValidity() || x + w > size.w || y + h > size.h) return null;
+    return { x, y, w, h };
+  }
+  const [outside, setOutside] = useState(false);
+  return (
+    <form
+      className="manual-editor"
+      aria-label="Manual cover coordinates"
+      onChange={(event) => {
+        const form = event.currentTarget;
+        const box = read(form);
+        setOutside(!box && form.checkValidity());
+        preview(box);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          cancel();
+        }
+      }}
+      onSubmit={(event) => {
+        event.preventDefault();
+        const box = read(event.currentTarget);
+        if (box) add(box);
+      }}
+    >
+      <small>Enter pixels from the top left of the full photo ({size.w} × {size.h}).</small>
+      {([
+        ["x", "Left", 0, size.w - 1],
+        ["y", "Top", 0, size.h - 1],
+        ["w", "Width", 1, size.w],
+        ["h", "Height", 1, size.h],
+      ] as const).map(([name, label, min, max]) => (
+        <label key={name}>
+          {label}
+          <input type="number" name={name} min={min} max={max} required />
+        </label>
+      ))}
+      <button type="submit" disabled={outside}>Add cover</button>
+      <button type="button" onClick={cancel}>Cancel</button>
+      {outside && <small role="alert">Keep the entire cover inside the photo.</small>}
+    </form>
+  );
+}
+
+function Crop({ box, imgRef }: Sources & { box: Region }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  // Read the composited preview only after both detectors have painted.
+  const { x, y, w, h } = box;
+  // Only the review card reads the original crop. The export uses the overlay.
   useEffect(() => {
-    const frame = requestAnimationFrame(() => {
-      const thumb = ref.current,
-        img = imgRef.current,
-        overlay = canvasRef.current;
-      const ctx = thumb?.getContext("2d");
-      if (!thumb || !ctx || !img?.naturalWidth || !overlay?.width) return;
-      ctx.clearRect(0, 0, thumb.width, thumb.height);
-      for (const source of [img, overlay])
-        ctx.drawImage(
-          source,
-          box.x,
-          box.y,
-          box.w,
-          box.h,
-          0,
-          0,
-          thumb.width,
-          thumb.height,
-        );
-    });
-    return () => cancelAnimationFrame(frame);
-  });
+    const thumb = ref.current;
+    const img = imgRef.current;
+    const ctx = thumb?.getContext("2d");
+    if (!thumb || !ctx) return;
+    ctx.clearRect(0, 0, thumb.width, thumb.height);
+    if (!img?.naturalWidth) return;
+    ctx.drawImage(img, x, y, w, h, 0, 0, thumb.width, thumb.height);
+  }, [imgRef, x, y, w, h]);
   return (
     <canvas
       aria-hidden="true"
       ref={ref}
-      width={box.kind === "Face" ? 72 : 136}
-      height={78}
+      width={Math.max(1, Math.round(96 * Math.min(w / h, 5)))}
+      height={96}
     />
   );
 }
 
 export default function RegionReview({
+  tools,
   children,
   regions,
   change,
   size,
   atLimit,
   excluded = 0,
-  canvasRef,
   imgRef,
 }: Props) {
   const [kind, setKind] = useState("All");
@@ -93,6 +141,8 @@ export default function RegionReview({
   const [focus, setFocus] = useState("");
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
+  const manualButton = useRef<HTMLButtonElement>(null);
+  const [manualMode, setManualMode] = useState(false);
   const [drawing, setDrawing] = useState(false);
   const [area, setArea] = useState<Box | null>(null);
   const drag = useRef<{
@@ -107,10 +157,12 @@ export default function RegionReview({
   const active = !!regions && !!change && !!size.w && !!size.h;
   const effectiveKind = all.some((r) => r.kind === kind) ? kind : "All";
   // Do not reuse an area after a rescan or a change of detection type.
-  const context = active && crowd ? effectiveKind : null;
+  const context = active ? effectiveKind + String(crowd) : null;
   const [previousContext, setPreviousContext] = useState(context);
   if (previousContext !== context) {
     setPreviousContext(context);
+    setManualMode(false);
+    drag.current = null;
     setDrawing(false);
     setArea(null);
     setZoom(1);
@@ -126,10 +178,11 @@ export default function RegionReview({
     : { start: 0, total: scope.length, items: scope };
   const visible = all.filter((r) => !r.redacted);
   const inside = area ? scope.filter((r) => inArea(r, area)) : [];
-  const scale = crowd ? zoom : 1;
-  const canDraw = crowd && drawing;
+  const scale = active ? zoom : 1;
+  const canDraw = manualMode || (crowd && drawing);
   function clear() {
     drag.current = null;
+    setManualMode(false);
     setDrawing(false);
     setArea(null);
   }
@@ -149,7 +202,7 @@ export default function RegionReview({
       y = (e.clientY - rect.top) / rect.height;
     if (e.type === "pointerdown") {
       if (
-        !crowd ||
+        !active ||
         e.button !== 0 ||
         !e.isPrimary ||
         (!canDraw && (zoom === 1 || (e.target as Element).closest("button")))
@@ -164,12 +217,18 @@ export default function RegionReview({
     if (canDraw) {
       const px = (n: number) => clamp((n + pan.x) / zoom, 1) * size.w;
       const py = (n: number) => clamp((n + pan.y) / zoom, 1) * size.h;
-      setArea({
+      const rectangle = {
         x: px(Math.min(x, start.x)),
         y: py(Math.min(y, start.y)),
         w: Math.abs(px(x) - px(start.x)),
         h: Math.abs(py(y) - py(start.y)),
-      });
+      };
+      if (manualMode && e.type === "pointerup") {
+        if (rectangle.w >= 1 && rectangle.h >= 1) tools?.add(rectangle);
+        clear();
+        return;
+      }
+      setArea(rectangle);
     } else {
       setPan({
         x: clamp(start.left + start.x - x, zoom - 1),
@@ -208,7 +267,7 @@ export default function RegionReview({
           </span>
         ) : (
           <>
-            <Crop box={r} imgRef={imgRef} canvasRef={canvasRef} />
+            <Crop box={r} imgRef={imgRef} />
             <span>
               <strong>{r.id}</strong> {score}
               <br />
@@ -225,7 +284,8 @@ export default function RegionReview({
         <div className="review-bar">
           <strong aria-live="polite">
             {crowd ? "Crowd mode · " : ""}
-            {all.length - visible.length} redacted · {visible.length} visible
+            {all.length - visible.length + (tools?.manual.length ?? 0)} redacted
+            · {visible.length} visible
           </strong>
           <button
             type="button"
@@ -234,50 +294,79 @@ export default function RegionReview({
           >
             {show ? "Hide" : "Show"} boxes
           </button>
-          {crowd && (
-            <>
-              <button
-                type="button"
-                aria-pressed={drawing}
-                onClick={() => {
-                  clear();
-                  setDrawing(!drawing);
-                }}
-              >
-                Select area
-              </button>
-              <button
-                type="button"
-                disabled={zoom === 1}
-                aria-label="Zoom out"
-                onClick={() => magnify(zoom - 1)}
-              >
-                −
-              </button>
-              <button
-                type="button"
-                title="Fit photo"
-                onClick={() => magnify(1)}
-              >
-                {zoom * 100}%
-              </button>
-              <button
-                type="button"
-                disabled={zoom === 4}
-                aria-label="Zoom in"
-                onClick={() => magnify(zoom + 1)}
-              >
-                +
-              </button>
-              <small>
-                {drawing
-                  ? "Drag around detection centres"
-                  : zoom > 1
-                    ? "Drag the photo to pan"
-                    : "Largest faces appear first by default"}
-              </small>
-            </>
+          {tools && (
+            <button
+              type="button"
+              ref={manualButton}
+              aria-pressed={manualMode}
+              onClick={() => {
+                clear();
+                setManualMode(!manualMode);
+              }}
+            >
+              Manual redaction
+            </button>
           )}
+          {manualMode && tools && (
+            <ManualCoverEditor
+              size={size}
+              preview={setArea}
+              add={(box) => {
+                tools.add(box);
+                clear();
+                manualButton.current?.focus();
+              }}
+              cancel={() => {
+                clear();
+                manualButton.current?.focus();
+              }}
+            />
+          )}
+          {crowd && (
+            <button
+              type="button"
+              aria-pressed={drawing}
+              onClick={() => {
+                clear();
+                setDrawing(!drawing);
+              }}
+            >
+              Select area
+            </button>
+          )}
+          <div className="review-zoom">
+            <button
+              type="button"
+              disabled={zoom === 1}
+              aria-label="Zoom out"
+              onClick={() => magnify(zoom - 1)}
+            >
+              −
+            </button>
+            <button type="button" title="Fit photo" onClick={() => magnify(1)}>
+              {zoom * 100}%
+            </button>
+            <button
+              type="button"
+              disabled={zoom === 4}
+              aria-label="Zoom in"
+              onClick={() => magnify(zoom + 1)}
+            >
+              +
+            </button>
+          </div>
+          <small>
+            {manualMode
+              ? "Drag a rectangle or enter coordinates to cover a detail in the download"
+              : drawing
+                ? "Drag around detection centres"
+                : zoom > 1
+                  ? "Drag the photo to pan"
+                  : crowd
+                    ? "Largest faces appear first by default"
+                    : "Zoom in to check details"}
+          </small>
+          {tools?.status && <span role="status">{tools.status}</span>}
           {excluded > 0 && (
             <strong className="review-warning">
               {excluded} excluded by higher confidence settings
@@ -324,15 +413,42 @@ export default function RegionReview({
             }}
           >
             {show && result.items.map((r) => button(r, true))}
-            {crowd && area && (
-              <div className="review-rect" style={bounds(area, size)} />
-            )}
+            {show &&
+              tools?.manual.map((m) => (
+                <div
+                  key={m.id}
+                  className="manual-guide"
+                  style={bounds(m, size)}
+                >
+                  <span>{m.id}</span>
+                </div>
+              ))}
+            {area && <div className="review-rect" style={bounds(area, size)} />}
           </div>
         )}
       </div>
       {active && (
         <div className="review-panel">
-          {crowd && area && !drawing && (
+          {!!all.length && (
+            <small className="review-hint">
+              Cards show original details. Faded cards are blurred in the photo and download.
+            </small>
+          )}
+          {!!tools?.manual.length && (
+            <div className="review-bar">
+              <strong>Manual covers</strong>
+              {tools.manual.map((m) => (
+                <button
+                  type="button"
+                  key={m.id}
+                  onClick={() => tools.remove(m.id)}
+                >
+                  Remove {m.id}
+                </button>
+              ))}
+            </div>
+          )}
+          {crowd && area && !canDraw && (
             <div className="review-bar">
               <strong>
                 {inside.length} of {scope.length} centres inside ·{" "}

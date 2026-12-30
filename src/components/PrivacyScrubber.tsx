@@ -32,7 +32,7 @@ const faceDefaults = { ...FaceBlurConstants, CONFIDENCE_THRESHOLD: 0.66, FEATHER
 
 export function PrivacyScrubber() {
   const [snapshot, setSnapshot] = useState<{
-    faces: Candidate[]; plates: Candidate[];
+    faces: Candidate[]; plates: Candidate[]; faceLimit?: boolean;
   } | null>(null);
   const [platesOn, setPlatesOn] = useState<boolean>(
     LicensePlateBlurConstants.RUN_LICENSE_PLATE_DETECTION
@@ -120,35 +120,76 @@ export function PrivacyScrubber() {
     };
   }, []);
 
+  const [manual, setManual] = useState<(Box & { id: string })[]>([]);
+  const nextManual = useRef(1);
+  const [deepStatus, setDeepStatus] = useState("");
+  const [drawError, setDrawError] = useState(false);
   const [choices, setChoices] = useState<Choices>(new Map());
-  const regions = useMemo(() => [
-    ...reviewRegions("Face", facesOn ? snapshot?.faces ?? [] : [], faceConf, choices),
-    ...reviewRegions("Plate", platesOn ? snapshot?.plates ?? [] : [], plateConf, choices),
-  ], [snapshot, facesOn, platesOn, faceConf, plateConf, choices]);
+  const regions = useMemo(
+    () => [
+      ...reviewRegions("Face", facesOn ? (snapshot?.faces ?? []) : [], faceConf, choices),
+      ...reviewRegions("Plate", platesOn ? (snapshot?.plates ?? []) : [], plateConf, choices),
+    ],
+    [snapshot, facesOn, platesOn, faceConf, plateConf, choices],
+  );
   const masks = useMemo(() => {
     const result = { Face: new Set<number>(), Plate: new Set<number>() };
     for (const region of regions) if (region.redacted) result[region.kind].add(region.index);
     return result;
   }, [regions]);
-  const atLimit = facesOn && (snapshot?.faces.length ?? 0) >= FaceBlurConstants.MAX_DETECTED_FACES;
+  const atLimit =
+    facesOn && (snapshot?.faceLimit ?? ((snapshot?.faces.length ?? 0) >= FaceBlurConstants.MAX_DETECTED_FACES));
 
   // A higher threshold can remove boxes even without a manual reveal.
   const filteredOut = useMemo(() => {
-    const included = new Set(regions.map(r => r.id));
+    const included = new Set(regions.map((r) => r.id));
     return [
-      ...reviewRegions("Face", facesOn ? snapshot?.faces ?? [] : [], faceDefaults.CONFIDENCE_THRESHOLD, choices),
-      ...reviewRegions("Plate", platesOn ? snapshot?.plates ?? [] : [], plateDefaults.CONFIDENCE_THRESHOLD, choices),
-    ].filter(r => !included.has(r.id)).map(r => r.id);
+      ...reviewRegions(
+        "Face",
+        facesOn ? (snapshot?.faces ?? []) : [],
+        faceDefaults.CONFIDENCE_THRESHOLD,
+        choices,
+      ),
+      ...reviewRegions(
+        "Plate",
+        platesOn ? (snapshot?.plates ?? []) : [],
+        plateDefaults.CONFIDENCE_THRESHOLD,
+        choices,
+      ),
+    ]
+      .filter((r) => !included.has(r.id))
+      .map((r) => r.id);
   }, [regions, facesOn, platesOn, snapshot, choices]);
 
   // Commit masks before an export can see the new selection with the previous pixels.
   useLayoutEffect(() => {
     const cvs = canvasRef.current;
     if (!snapshot || !cvs || busy) return;
-    cvs.getContext("2d")?.clearRect(0, 0, cvs.width, cvs.height);
-    if (platesOn) plateRef.current?.redraw(masks.Plate);
-    if (facesOn) faceRef.current?.redraw(masks.Face);
-  }, [snapshot, busy, masks, platesOn, facesOn, plateBlur, plateFeather, faceBlur, faceFeather]);
+    try {
+      const ctx = cvs.getContext("2d");
+      if (!ctx) throw new Error("Canvas unavailable");
+      ctx.clearRect(0, 0, cvs.width, cvs.height);
+      if (platesOn) plateRef.current?.redraw(masks.Plate);
+      if (facesOn) faceRef.current?.redraw(masks.Face);
+      ctx.fillStyle = "#081523";
+      for (const m of manual) ctx.fillRect(m.x, m.y, m.w, m.h);
+      setDrawError(false);
+    } catch (error) {
+      console.error("Redaction failed", error);
+      setDrawError(true);
+    }
+  }, [
+    snapshot,
+    busy,
+    manual,
+    masks,
+    platesOn,
+    facesOn,
+    plateBlur,
+    plateFeather,
+    faceBlur,
+    faceFeather,
+  ]);
 
   // null means this image has never been scrubbed. Zero matches is a valid cache.
   const [scanned, setScanned] = useState<{ plates: boolean; faces: boolean } | null>(null);
@@ -157,26 +198,53 @@ export function PrivacyScrubber() {
     facesOn && scanned?.faces === false && "faces",
   ].filter(Boolean).join(" and ");
 
-  async function scan(detector: BlurHandler<Box> | null): Promise<boolean> {
-    try {
-      if (detector && await detector.run()) return true;
-    } catch (error) {
-      console.error("Detection failed", error);
-    }
-    detector?.reset?.();
-    return false;
-  }
-
   const scrub = async (plates: boolean, faces: boolean, refresh: boolean) => {
     const img = imgRef?.current;
     const cvs = canvasRef.current;
 
     if (!cvs || !img || scanning.current) return;
 
+    const results: string[] = [];
+    const scan = async (kind: "plates" | "faces") => {
+      const face = kind === "faces";
+      const detector = face ? faceRef.current : plateRef.current;
+      const threshold = face ? faceConf : plateConf;
+      const report = face ? setPerfFaces : setPerfPlates;
+      const start = performance.now();
+      setDeepStatus(`Checking ${kind} · full photo`);
+      try {
+        if (!detector || !(await detector.run())) {
+          detector?.reset();
+          return false;
+        }
+      } catch (error) {
+        console.error("Detection failed", error);
+        detector?.reset();
+        return false;
+      }
+      if (detector.deepScan) {
+        const count = () => detector.getFilteredCount?.(threshold) ?? 0;
+        const before = count();
+        try {
+          await detector.deepScan((i, total) =>
+            setDeepStatus(`Deep Scan · ${kind} · section ${i} of ${total}`)
+          );
+          const added = count() - before;
+          results.push(`${added} additional ${kind.slice(0, -1)}${added === 1 ? "" : "s"} at ${Math.round(threshold * 100)}%`);
+        } catch (error) {
+          console.error(`Deep Scan failed for ${kind}`, error);
+          results.push(`${kind} scan incomplete (full photo results only). Retry Scrub Image.`);
+        }
+        const total = performance.now() - start;
+        report((previous) => ({ ...previous, total }));
+      }
+      return true;
+    };
+
     scanning.current = true;
     try {
       setSnapshot(null);
-      if (refresh) setChoices(new Map());
+      if (refresh) {setChoices(new Map());setDeepStatus("");}
       setBusy(true);
       // Allow React to commit busy=true and paint spinner before we block
       await Promise.resolve();
@@ -188,7 +256,7 @@ export function PrivacyScrubber() {
       // Plate rendering clears the shared canvas, so always restore faces last.
       if (plates) {
         if (refresh || !cache.plates) {
-          cache.plates = await scan(plateRef.current);
+          cache.plates = await scan("plates");
           if (!cache.plates) setPerfPlates(PERFORMANCE_REPORT_ZEROS);
           void plateRedactorRef.current?.prefillFromDetections(
             cache.plates ? plateRef.current?.getDetections?.() ?? [] : []
@@ -199,18 +267,21 @@ export function PrivacyScrubber() {
       }
       if (faces) {
         if (refresh || !cache.faces) {
-          cache.faces = await scan(faceRef.current);
+          cache.faces = await scan("faces");
           if (!cache.faces) setPerfFaces(PERFORMANCE_REPORT_ZEROS);
         } else {
           await faceRef.current?.redraw();
         }
       }
+      setDeepStatus(results.length ? `Deep Scan · ${results.join(" · ")}` : "");
       setScanned(cache);
       setSnapshot({
+        faceLimit: faceRef.current?.reachedLimit?.(),
         faces: cache.faces ? faceRef.current?.getDetections?.() ?? [] : [],
         plates: cache.plates ? plateRef.current?.getDetections?.() ?? [] : [],
       });
     } catch (e) {
+      setDeepStatus("");
       setScanned({ plates: false, faces: false });
       console.log(
         `Detection error: ${e instanceof Error ? e.message : String(e)}`
@@ -262,6 +333,10 @@ export function PrivacyScrubber() {
       if (scanning.current) return;
       setSnapshot(null);
       setChoices(new Map());
+      setManual([]);
+      nextManual.current=1;
+      setDeepStatus("");
+      setDrawError(false);
       resetDetections();
       setCanvasVisible(false);
       clearCanvas();
@@ -279,7 +354,7 @@ export function PrivacyScrubber() {
     const base = imgRef.current;
     const overlay = canvasRef.current;
 
-    if (!base || !overlay || scanning.current || failed || !snapshot) return;
+    if (!base || !overlay || scanning.current || drawError || failed || !snapshot) return;
     const visible = regions.filter(r => !r.redacted).map(r => r.id);
     const warnings = [
       visible.length && "Left visible: " + visible.join(", "),
@@ -297,7 +372,7 @@ export function PrivacyScrubber() {
     out.width = W;
     out.height = H;
     const ctx = out.getContext("2d");
-    if (!ctx) return;
+    if (!ctx) {setDrawError(true); return;}
 
     ctx.drawImage(base, 0, 0, W, H);
     ctx.drawImage(overlay, 0, 0, W, H);
@@ -312,7 +387,7 @@ export function PrivacyScrubber() {
     const filename = `${baseName}-redacted.${safeExt}`;
 
     downloadCanvas(out, filename, mime, 0.92);
-  }, [origName, snapshot, failed, regions, filteredOut, facesOn, platesOn, atLimit]);
+  }, [origName, snapshot, drawError, failed, regions, filteredOut, facesOn, platesOn, atLimit]);
 
   useEffect(() => {
     return () => {
@@ -354,8 +429,25 @@ export function PrivacyScrubber() {
           imgSize={imgSize}
           setImgSize={setImgSize}
           canvasRef={canvasRef}
+          tools={{
+            manual,
+            add: (box) => {
+              const x = Math.floor(box.x),
+                y = Math.floor(box.y);
+              const cover = {
+                x,
+                y,
+                w: Math.ceil(box.x + box.w) - x,
+                h: Math.ceil(box.y + box.h) - y,
+                id: "M" + nextManual.current++,
+              };
+              setManual((prev) => [...prev, cover]);
+            },
+            remove: (id) => setManual((prev) => prev.filter((m) => m.id !== id)),
+            status: deepStatus,
+          }}
           regions={snapshot ? regions : undefined}
-          change={(targets, value) => setChoices(prev => updateChoices(prev, targets, value))}
+          change={(targets, value) => setChoices((prev) => updateChoices(prev, targets, value))}
           atLimit={atLimit}
           excluded={filteredOut.length}
           title="Preview"
@@ -394,8 +486,9 @@ export function PrivacyScrubber() {
                     onClickDownloadHandler={onDownloadHandler}
                     busy={busy && !!previewUrl}
                     disabled={!previewUrl || busy}
-                    downloadDisabled={!snapshot || Boolean(failed)}
+                    downloadDisabled={!snapshot || drawError || Boolean(failed)}
                   />
+                  {drawError && <p role="alert">Cannot draw redactions. Try a smaller photo.</p>}
                   {!busy && failed && (
                     <p role="alert" className="mt-2 mb-0">
                       Could not scan for {failed}. Select Scrub Image to retry.

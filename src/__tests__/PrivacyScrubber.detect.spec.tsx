@@ -8,6 +8,8 @@ import { PrivacyScrubber } from "../components/PrivacyScrubber"; // relative imp
 const selection = vi.hoisted(() => ({
   faces: vi.fn(() => [] as {x:number;y:number;w:number;h:number;score:number}[]),
   plates: vi.fn(() => [] as {x:number;y:number;w:number;h:number;score:number}[]),
+  deepFaces: vi.fn(),
+  deepPlates: vi.fn(),
   redrawFaces: vi.fn(),
   redrawPlates: vi.fn(),
   download: vi.fn(),
@@ -32,6 +34,7 @@ vi.mock("../components/LicensePlateBlur", () => {
   const Default = React.forwardRef((_props, ref) => {
     React.useImperativeHandle(ref, () => ({
       run: runLicensePlateBlurOnCanvas,
+      deepScan: selection.deepPlates,
       redraw: selection.redrawPlates,
       getDetections: selection.plates,
       reset: () => {},
@@ -48,6 +51,7 @@ vi.mock("../components/FaceBlur", () => {
   const Default = React.forwardRef((_props, ref) => {
     React.useImperativeHandle(ref, () => ({
       run: runFaceBlurOnCanvas,
+      deepScan: selection.deepFaces,
       redraw: selection.redrawFaces,
       getDetections: selection.faces,
       reset: () => {},
@@ -152,6 +156,8 @@ describe("PrivacyScrubber detection triggers", () => {
       );
       expect(plateCalls).toBeGreaterThanOrEqual(1);
       expect(faceCalls).toBeGreaterThanOrEqual(1);
+      expect(selection.deepFaces).toHaveBeenCalledOnce();
+      expect(selection.deepPlates).toHaveBeenCalledOnce();
     });
 
     const panel = screen.getByRole("group", { name: /license plate redaction/i });
@@ -165,6 +171,8 @@ describe("PrivacyScrubber detection triggers", () => {
     });
     expect(plateRun).not.toHaveBeenCalled();
     expect(faceRun).not.toHaveBeenCalled();
+    expect(selection.deepFaces).not.toHaveBeenCalled();
+    expect(selection.deepPlates).not.toHaveBeenCalled();
   });
 
   it.each(["drop", "paste"])(
@@ -307,4 +315,116 @@ it("uses cached indices for rendering, warns before export and resets on replace
   } finally {
     prompt.mockRestore();
   }
+});
+
+describe("Redaction safeguards", () => {
+  const face = { x: 10, y: 10, w: 15, h: 15, score: 0.8 };
+  const button = (name: RegExp) => screen.getByRole("button", { name });
+  const download = () => button(/download scrubbed/i);
+  const scrub = () => fireEvent.click(button(/scrub image/i));
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    render(<PrivacyScrubber />);
+    fireEvent.change(document.querySelector('input[type="file"]')!, {
+      target: { files: [new File(["x"], "street.jpg", { type: "image/jpeg" })] },
+    });
+    const image = screen.getByRole("img");
+    Object.defineProperties(image, {
+      naturalWidth: { value: 100 },
+      naturalHeight: { value: 100 },
+    });
+    fireEvent.load(image);
+  });
+
+  it("warns about a face excluded by confidence and honours cancellation", async () => {
+    selection.faces.mockReturnValueOnce([face]);
+    scrub();
+    await screen.findByRole("button", { name: /Card F1 / });
+    const panel = screen.getByRole("group", { name: /facial redaction/i });
+    fireEvent.change(within(panel).getByRole("slider", { name: /confidence/i }), {
+      target: { value: "90" },
+    });
+    await waitFor(() => expect(selection.redrawFaces).toHaveBeenLastCalledWith(new Set()));
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    try {
+      fireEvent.click(download());
+      expect(confirm).toHaveBeenCalledWith(expect.stringContaining("Excluded by confidence: F1"));
+      expect(selection.download).not.toHaveBeenCalled();
+    } finally {
+      confirm.mockRestore();
+    }
+  });
+
+  it("blocks export on a detector exception and recovers on retry", async () => {
+    getSpy(FaceComp, "runFaceBlurOnCanvas")!.mockRejectedValueOnce(new Error("offline"));
+    scrub();
+    expect(await screen.findByRole("alert")).toHaveTextContent(/could not scan for faces/i);
+    expect(download()).toBeDisabled();
+    expect(selection.deepFaces).not.toHaveBeenCalled();
+    scrub();
+    await waitFor(() => expect(download()).toBeEnabled());
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("keeps full-photo masks and discloses incomplete tile scans", async () => {
+    selection.faces.mockReturnValueOnce([face]);
+    selection.deepFaces.mockImplementationOnce((progress) => {
+      progress(2, 9);
+      throw new Error("tile failed");
+    });
+    scrub();
+    await screen.findByText(/faces scan incomplete.*full photo results only/i);
+    expect(selection.redrawFaces).toHaveBeenLastCalledWith(new Set([0]));
+    expect(button(/Card F1 /)).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("blocks export if rendering the mask fails", async () => {
+    selection.faces.mockReturnValueOnce([face]);
+    selection.redrawFaces.mockImplementationOnce(() => { throw new Error("draw failed"); });
+    scrub();
+    expect(await screen.findByRole("alert")).toHaveTextContent(/cannot draw redactions/i);
+    expect(download()).toBeDisabled();
+    fireEvent.click(download());
+    expect(selection.download).not.toHaveBeenCalled();
+  });
+
+  it("discards the previous result if collecting detections fails on a rescan", async () => {
+    selection.faces.mockReturnValueOnce([face]);
+    scrub();
+    await screen.findByRole("button", { name: /Card F1 / });
+    selection.faces.mockImplementationOnce(() => { throw new Error("cache unavailable"); });
+    scrub();
+    await screen.findByRole("alert");
+    expect(download()).toBeDisabled();
+    expect(screen.queryByRole("button", { name: /Card F1 / })).toBeNull();
+  });
+
+  it("rounds a manual cover outwards, preserves it on rescan and removes it on request", async () => {
+    scrub();
+    await screen.findByRole("button", { name: "Manual redaction" });
+    const view = document.querySelector(".review-window")!;
+    const overlay = view.querySelector("canvas")!;
+    const ctx = overlay.getContext("2d")!;
+    const canvas: { getContext(kind: "2d"): CanvasRenderingContext2D | null } = overlay;
+    vi.spyOn(canvas, "getContext").mockReturnValue(ctx);
+    vi.spyOn(view, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 400, 400));
+    Object.assign(view, { setPointerCapture: vi.fn() });
+    const pointer = { pointerId: 1, isPrimary: true, button: 0 };
+    fireEvent.click(button(/manual redaction/i));
+    fireEvent.pointerDown(view, { ...pointer, clientX: 41, clientY: 82 });
+    fireEvent.pointerUp(view, { ...pointer, clientX: 119, clientY: 163 });
+    expect(ctx.fillRect).toHaveBeenCalledWith(10, 20, 20, 21);
+    expect(view.querySelector(".manual-guide")).toHaveTextContent("M1");
+    vi.mocked(ctx.fillRect).mockClear();
+    scrub();
+    await screen.findByRole("button", { name: "Remove M1" });
+    expect(ctx.fillRect).toHaveBeenCalledWith(10, 20, 20, 21);
+    vi.mocked(ctx.fillRect).mockClear();
+    vi.mocked(ctx.clearRect).mockClear();
+    fireEvent.click(button(/remove M1/i));
+    expect(ctx.clearRect).toHaveBeenCalled();
+    expect(ctx.fillRect).not.toHaveBeenCalled();
+    expect(view.querySelector(".manual-guide")).toBeNull();
+  });
 });

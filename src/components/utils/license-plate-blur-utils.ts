@@ -1,3 +1,4 @@
+import { supportsBlur, softwareBlur } from "./portable-blur";
 import type { Size, Box } from "@/types/detector-types";
 import { Tensor } from "onnxruntime-web";
 
@@ -99,10 +100,10 @@ export function strengthToBlur(strength: number): {
   return { radiusPx, passes };
 }
 
-export function letterbox(src: HTMLImageElement, dstSize: number) {
+export function letterbox(src: HTMLImageElement, dstSize: number, tile?: Box) {
   const S = Math.round(dstSize);
-  const iw = src.naturalWidth,
-    ih = src.naturalHeight;
+  const iw = tile?.w ?? src.naturalWidth,
+    ih = tile?.h ?? src.naturalHeight;
   const r = Math.min(S / iw, S / ih);
   const nw = Math.round(iw * r),
     nh = Math.round(ih * r);
@@ -115,8 +116,9 @@ export function letterbox(src: HTMLImageElement, dstSize: number) {
   if (!octx) throw new Error("2D context unavailable");
   octx.fillStyle = "black";
   octx.fillRect(0, 0, S, S);
-  octx.drawImage(src, 0, 0, iw, ih, dx, dy, nw, nh);
+  octx.drawImage(src, tile?.x ?? 0, tile?.y ?? 0, iw, ih, dx, dy, nw, nh);
   const { data } = octx.getImageData(0, 0, S, S);
+  off.width = 0;
   const plane = S * S;
   const input = new Float32Array(3 * plane);
   for (let px = 0, i = 0; px < plane; px++, i += 4) {
@@ -398,10 +400,12 @@ export function blurPatchWithFeather(
   off.width = sw;
   off.height = sh;
   const octx = off.getContext("2d");
-  if (!octx) return;
-  octx.filter = `blur(${blurPx}px)`;
+  if (!octx) throw new Error("Redaction canvas unavailable");
+  const native = supportsBlur();
+  if (native) octx.filter = `blur(${blurPx}px)`;
   octx.drawImage(srcImg, sx, sy, sw, sh, 0, 0, sw, sh);
-  octx.filter = "none";
+  if (native) octx.filter = "none";
+  else softwareBlur(octx, blurPx);
 
   // 2) build soft mask the size of the offscreen
   if (featherPx > 0) {
@@ -421,8 +425,9 @@ export function blurPatchWithFeather(
     blurredMask.width = sw;
     blurredMask.height = sh;
     const bmctx = blurredMask.getContext("2d")!;
-    bmctx.filter = `blur(${featherPx}px)`;
+    if (native) bmctx.filter = `blur(${featherPx}px)`;
     bmctx.drawImage(mask, 0, 0);
+    if (!native) softwareBlur(bmctx, featherPx);
     // Feather outwards only. Never soften the opaque core over the plate.
     bmctx.filter = "none";
     bmctx.drawImage(mask, 0, 0);
@@ -431,6 +436,7 @@ export function blurPatchWithFeather(
     // 3) apply mask: keep only soft-rect region
     octx.globalCompositeOperation = "destination-in";
     octx.drawImage(blurredMask, 0, 0);
+    mask.width = blurredMask.width = 0;
     octx.globalCompositeOperation = "source-over";
   } else {
     // no feather → keep a hard rect
@@ -447,11 +453,13 @@ export function blurPatchWithFeather(
       Math.min(sh, Math.ceil(h))
     );
     octx.drawImage(hard, 0, 0);
+    hard.width = 0;
     octx.globalCompositeOperation = "source-over";
   }
 
   // 4) paint result back in image coordinates
   ctx.drawImage(off, sx, sy);
+  off.width = 0;
 }
 
 type WithConf = { conf?: number | string | null };
