@@ -1,40 +1,77 @@
 # Photo Privacy Scrubber
 
-Blur faces and license plates before sharing a photo. Keep your friends visible in a crowd, hide a passing car’s plate, or blur every detection. **Your photo stays in your browser.**
+Blur faces and license plates before sharing a photo. Choose who stays visible, check the result and download a separate copy. **Your photo stays in your browser.**
 
-[**Open Photo Privacy Scrubber**](https://dtaberer.github.io/photo-privacy/) · [Watch the 40-second demo](https://dtaberer.github.io/photo-privacy/walkthrough/photo-privacy.mp4) · [Run locally](#run-locally)
+[**Open Photo Privacy Scrubber**](https://dtaberer.github.io/photo-privacy/) · [Watch the 48-second walkthrough](https://dtaberer.github.io/photo-privacy/walkthrough/photo-privacy.mp4) · [How we solved the tricky parts](#engineering-challenges) · [Run locally](#run-locally)
 
-![Photo Privacy Scrubber showing a London street with four faces and two license plates blurred, plus separate controls for each group](.github/screenshots/london.jpg)
+![The full app showing a London crossing with 36 redactions, numbered boxes and separate controls for faces and plates](.github/screenshots/london.jpg)
+
+*The walkthrough uses synthetic photos and shortens the wait for detection. You can follow every step with the sound off. The soundtrack pairs “No Gravity” by [Newc42](https://newc-42.itch.io/spacewave) ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)) with soft clicks on Scrub Image and Download.*
 
 ## Features
 
-- **On-device detection.** Drop in a photo, paste from the clipboard or choose a file. Select **Scrub Image** to find and blur faces and plates.
-- **Individual controls.** Tap a numbered box or its matching card to reveal a face or plate. Tap again to restore the blur.
-- **Separate settings.** Adjust **Blur Strength**, **Edge Softness** and **Confidence** independently for faces and plates. Raising confidence can leave more details visible.
-- **Crowd mode.** Zoom, pan and review the largest detections first. Filter by size or visibility, or sort by confidence.
-- **Area selection.** Draw a rectangle to reveal or blur a group, or blur everything outside it.
-- **Clean downloads.** Save a JPEG or PNG copy with `-redacted` added to the filename. Boxes, labels and selection guides stay out of the export.
+- **Automatic Deep Scan.** Paste, drop or choose a photo. Select **Scrub Image** once to scan the full image and overlapping sections for smaller details.
+- **Independent controls.** Enable faces and plates separately. Adjust **Blur Strength**, **Edge Softness** and **Confidence** for each. Raising confidence can leave more details visible.
+- **Individual review.** Select a numbered box or its matching card to reveal one subject. Select it again to restore the blur.
+- **Crowd mode.** Zoom, pan, filter and sort detections. Use **Select area** to change a group across multiple pages.
+- **Manual redaction.** Drag a rectangle over a missed detail or enter its left, top, width and height in pixels and choose **Add cover**. Press Escape to cancel coordinate entry. Use **Remove M1** to undo the first cover. Covers survive rescans of the same photo.
+- **Clean downloads.** Save a JPEG or PNG with `-redacted` added to its name. The copy includes the selected blurs and manual covers. Cards, labels and boxes stay in the editor.
+
+## Reviewing a busy street
+
+Look behind the taxi at the silver car. The first pass missed its yellow plate. At the same 27% plate confidence and 66% face confidence, Deep Scan picked it up along with other small details.
+
+| London crossing | Faces | Plates |
+| :--- | ---: | ---: |
+| Full photo | 17 | 2 |
+| Additional detections from overlapping sections | 13 | 4 |
+| **Total for this photo** | **30** | **6** |
+
+These counts describe one test image. They do not measure accuracy. Select **License plates** to check the six candidates, then zoom in to inspect the background.
+
+## Reviewing one subject at a time
+
+| London · Check distant plates | Paris · Keep one person visible |
+| :---: | :---: |
+| ![Six plate cards below the London crossing, including the distant yellow plate P6](.github/screenshots/plates.jpg) | ![Paris street with F1 visible, F2 blurred and P1 blurred. The F1 card is bright and the redacted cards are faded.](.github/screenshots/paris.jpg) |
+
+In Paris, selecting **F1** reveals one face. **F2** and plate **P1** stay blurred. Your individual choices override the confidence sliders until you reset those choices, run a new scan or change photos.
+
+> [!NOTE]
+> **Review cards show original details.** Faded cards indicate a blur in the preview and download. If you share a screenshot of the editor, the cards can expose faces and plate numbers.
 
 ## Crowd mode at the stadium
 
-To share a picture of two friends in the stands, start with every detected face blurred. Choose **Select area**, drag around your friends and check the count. Here, **Reveal inside** leaves just those two fans visible.
+With more than 20 active detections, Crowd mode shows 12 cards per page, largest first. To leave two fans visible, choose **Select area** and drag around the centres of their boxes. Check the count before selecting **Reveal inside**.
 
-| Select two fans | Keep the other 30 blurred |
-| :--- | :--- |
-| ![Selection rectangle around fans F16 and F2 with two of 32 face centres inside](.github/screenshots/area.jpg) | ![F16 and F2 visible in the front row while the other 30 detected faces remain blurred](.github/screenshots/stadium.jpg) |
+| Select F3 and F16 | Review the two visible fans |
+| :---: | :---: |
+| ![Selection rectangle around F3 and F16 with two of 33 detection centres inside](.github/screenshots/area.jpg) | ![Two fans visible in the front row with the other 31 detections blurred](.github/screenshots/stadium.jpg) |
 
-Crowd mode starts above 20 active detections and shows 12 per page. A detection counts as inside when its centre falls within the rectangle. **Area actions apply across all pages and sizes** for the selected type. **Clear area** removes the rectangle and keeps your edits.
-
-## Choosing what stays visible in Paris
-
-Select **F1** to reveal one person while keeping **F2** and the plate **P1** blurred. The cards below the photo group faces and plates separately. Manual choices override confidence settings until you reset that group, scan again or change photos.
-
-![Paris street with F1 visible, F2 blurred and plate P1 blurred on a yellow car. Grouped cards show each selection.](.github/screenshots/paris.jpg)
-
-*These screenshots show the app processing synthetic photos from the walkthrough.*
+Area and bulk actions apply across all pages and sizes of the selected type. **Clear area** removes the rectangle and keeps your edits.
 
 > [!IMPORTANT]
-> **Check the whole photo before sharing.** The face detector returns up to 50 candidates per scan. Small, distant or partially hidden faces and plates can be missed. Hide the boxes, inspect the result and review any warnings before downloading.
+> **Check the whole photo before sharing.** The count covers only detected regions. Small, distant or partially hidden details may be missed. Hide the boxes, zoom in and cover anything sensitive. Review any download warnings and check the saved copy.
+
+## Engineering challenges
+
+### Finding small details without lowering confidence everywhere
+
+Lowering the slider can reveal a low-scoring candidate, but it cannot recover a plate the detector never proposed. Resizing a busy street to the model input can leave a distant plate only a few pixels wide.
+
+[Deep Scan](src/components/utils/deep-scan.ts) examines up to nine overlapping sections per enabled detector. Each section gives small objects more pixels at the model input. We process sections sequentially to limit peak memory, translate the boxes back to photo coordinates and merge duplicates. The trade-off is a longer scan. Progress shows which section is running.
+
+### Getting the face boxes and scores right
+
+A café photo with four people produced five boxes. The face model already supplied centre coordinates, dimensions and a confidence probability. Applying another coordinate transform and sigmoid shifted the boxes and compressed the scores. The [face decoder](src/runtime/face-detect.ts) now reads those values directly for this model output and reverses the resizing and padding. The same photo produced four aligned boxes.
+
+### Keeping the right person blurred
+
+Sorting a crowd or moving a confidence slider can change which card appears first. We [track each choice](src/components/utils/selection.ts) by detection type and original index within the scan. The preview and export use the same selected regions, so sorting by size cannot move a reveal from one person to another.
+
+### Drawing blur consistently across browsers
+
+Some browsers accept a canvas filter setting without drawing the expected blur. We [test the rendered pixels](src/components/utils/portable-blur.ts) on a small canvas. If the test fails, the app blurs the affected patch in software. The [export step](src/components/PrivacyScrubber.tsx) combines the original photo with the redaction layer, keeping the review interface out of the file.
 
 ## Run locally
 

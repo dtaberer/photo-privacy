@@ -38,7 +38,6 @@ function Sample({ mixed = false }) {
       change={(items, value) => set(updateChoices(choices, items, value))}
       size={size}
       imgRef={{ current: null }}
-      canvasRef={{ current: null }}
     >
       <div data-testid="photo" />
     </RegionReview>
@@ -47,6 +46,44 @@ function Sample({ mixed = false }) {
 const click = (name: string | RegExp) =>
   fireEvent.click(screen.getByRole("button", { name }));
 describe("Selective redaction", () => {
+  it("keeps the review controls usable without a thumbnail context", () => {
+    const spy = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    try {
+      render(<Sample mixed />);
+      click(/Card F1 /);
+      expect(screen.getByRole("button", { name: /Card F1 / })).toHaveAttribute("aria-pressed", "false");
+    } finally {
+      spy.mockRestore();
+    }
+  });
+  it("draws both redacted review cards from the original photo only", () => {
+    const photo = document.createElement("img");
+    Object.defineProperty(photo, "naturalWidth", { value: size.w });
+    const ctx = document.createElement("canvas").getContext("2d")!;
+    const canvas: { getContext(kind: "2d"): CanvasRenderingContext2D | null } = HTMLCanvasElement.prototype;
+    const spy = vi.spyOn(canvas, "getContext").mockReturnValue(ctx);
+    try {
+      const regions = [
+        ...reviewRegions("Face", boxes.slice(0, 1), 0.66, new Map()),
+        ...reviewRegions("Plate", boxes.slice(1, 2), 0.27, new Map()),
+      ];
+      render(
+        <RegionReview size={size} imgRef={{ current: photo }} regions={regions} change={vi.fn()}>
+          <div />
+        </RegionReview>,
+      );
+      expect(ctx.drawImage).toHaveBeenCalledTimes(2);
+      for (const box of regions) {
+        expect(ctx.drawImage).toHaveBeenCalledWith(
+          photo, box.x, box.y, box.w, box.h, 0, 0, expect.any(Number), 96,
+        );
+        expect(screen.getByRole("button", { name: new RegExp("Card " + box.id) }))
+          .toHaveAttribute("aria-pressed", "true");
+      }
+    } finally {
+      spy.mockRestore();
+    }
+  });
   it("keeps original indices and explicit decisions across threshold changes", () => {
     const initial = reviewRegions("Face", boxes, 0.8, new Map());
     expect(initial[0]).toMatchObject({ id: "F11", index: 10 });

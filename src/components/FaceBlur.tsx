@@ -1,3 +1,4 @@
+import { mergeFaces, tiles, type FaceMasks } from "./utils/deep-scan";
 import {
   forwardRef,
   useImperativeHandle,
@@ -20,7 +21,7 @@ import {
 } from "./utils/face-blur-utils";
 import { loadFaceModel, detectFaces } from "./utils/face-detector-onnx";
 
-type FaceBox = UtilsFaceBox;
+type FaceBox = UtilsFaceBox & FaceMasks;
 
 export type FaceDetectorBox =
   | { boundingBox: DOMRectReadOnly }
@@ -81,7 +82,7 @@ export const FaceBlur = forwardRef<BlurHandler, FaceBlurProps>(
         }
         const ctx = canvas.getContext("2d");
 
-        if (!ctx) return;
+        if (!ctx) throw new Error("Redaction canvas unavailable");
         // Cap blur to avoid cases where very large radii visually collapse or seem to "un-blur"
         const blur = clamp(
           Math.round(blurStrength ?? FaceBlurConstants.BLUR_DENSITY),
@@ -91,7 +92,7 @@ export const FaceBlur = forwardRef<BlurHandler, FaceBlurProps>(
         const filtered = cache.current.filter((b, i) =>
           indices ? indices.has(i) : (b.score ?? 1) >= confThresh
         );
-        for (const base of filtered) {
+        for (const base of filtered.flatMap((face) => face.masks ?? [face])) {
           const W = canvas.width,
             H = canvas.height;
           const minSide = Math.min(base.w, base.h);
@@ -145,6 +146,53 @@ export const FaceBlur = forwardRef<BlurHandler, FaceBlurProps>(
       [imgRef, canvasRef, blurStrength, confThresh, featherPx]
     );
 
+    const scanLimit = useRef<boolean | null>(null);
+    const deepScan = useCallback(async (progress?: (index: number, total: number) => void) => {
+      const img = imgRef.current;
+      const canvas = canvasRef.current;
+      if (!img || !canvas || !img.complete) throw new Error("Face scanner unavailable");
+      await loadFaceModel(FaceBlurConstants.MODEL_URL);
+      const w = img.naturalWidth, h = img.naturalHeight;
+      const sections = tiles({ w, h });
+      const crop = document.createElement("canvas");
+      // Bound working memory even for large phone photos. At 960px the
+      // detector's 16px minimum can pick up smaller faces in the source.
+      const scale = 960 / Math.max(sections[0]!.w, sections[0]!.h);
+      crop.width = Math.max(1, Math.round(sections[0]!.w * scale));
+      crop.height = Math.max(1, Math.round(sections[0]!.h * scale));
+      const ctx = crop.getContext("2d", { willReadFrequently: true });
+      if (!ctx) throw new Error("Face scan canvas unavailable");
+      const extra: FaceBox[] = [];
+      // Capture the full-photo limit before the tile results change the cache size.
+      let capped = scanLimit.current ?? (cache.current.length >= FaceBlurConstants.MAX_DETECTED_FACES);
+      try {
+        for (const [i, tile] of sections.entries()) {
+          progress?.(i + 1, sections.length);
+          await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+          ctx.clearRect(0, 0, crop.width, crop.height);
+          ctx.drawImage(img, tile.x, tile.y, tile.w, tile.h, 0, 0, crop.width, crop.height);
+          const boxes = await detectFaces(
+            ctx.getImageData(0, 0, crop.width, crop.height),
+            FaceBlurConstants.CONFIDENCE_THRESHOLD
+          );
+          capped ||= boxes.length >= FaceBlurConstants.MAX_DETECTED_FACES;
+          for (const b of boxes) {
+            extra.push(newFaceBox(
+              (tile.x + b.x * tile.w / crop.width) * canvas.width / w,
+              (tile.y + b.y * tile.h / crop.height) * canvas.height / h,
+              b.w * tile.w / crop.width * canvas.width / w,
+              b.h * tile.h / crop.height * canvas.height / h,
+              b.score
+            ));
+          }
+        }
+        cache.current = mergeFaces(cache.current, extra);
+        scanLimit.current = capped;
+      } finally {
+        crop.width = crop.height = 0;
+      }
+    }, [imgRef, canvasRef]);
+
     const run = useCallback(async () => {
       const img = imgRef.current;
       const canvas = canvasRef.current;
@@ -163,6 +211,7 @@ export const FaceBlur = forwardRef<BlurHandler, FaceBlurProps>(
       );
       const t0 = performance.now();
       cache.current = [];
+      scanLimit.current = null;
       // Cache candidates independently of the current display threshold.
       const conf = FaceBlurConstants.CONFIDENCE_THRESHOLD;
 
@@ -369,6 +418,8 @@ export const FaceBlur = forwardRef<BlurHandler, FaceBlurProps>(
       ref,
       () => ({
         run,
+        deepScan,
+        reachedLimit: () => scanLimit.current ?? (cache.current.length >= FaceBlurConstants.MAX_DETECTED_FACES),
         redraw,
         getDetections: () => cache.current.slice(),
         getFilteredCount: (conf: number) => {
@@ -377,9 +428,10 @@ export const FaceBlur = forwardRef<BlurHandler, FaceBlurProps>(
         },
         reset: () => {
           cache.current = [];
+          scanLimit.current = null;
         },
       }),
-      [run, redraw]
+      [run, redraw, deepScan]
     );
 
     return null;

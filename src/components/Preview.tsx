@@ -1,4 +1,4 @@
-import RegionReview from "./RegionReview";
+import RegionReview, { type ReviewTools } from "./RegionReview";
 import type { Region, Change } from "./utils/selection";
 import Demo from "./Demo";
 import React from "react";
@@ -6,6 +6,7 @@ import { Col, Card, Badge, Spinner } from "react-bootstrap";
 import { FaImage, FaBolt, FaMicrochip, FaLaptop } from "react-icons/fa";
 
 interface PreviewProps {
+  tools?: ReviewTools;
   regions?: Region[];
   change?: Change;
   atLimit?: boolean;
@@ -26,6 +27,7 @@ interface PreviewProps {
 }
 
 const Preview: React.FC<PreviewProps> = ({
+  tools,
   regions,
   change,
   atLimit,
@@ -96,13 +98,13 @@ const Preview: React.FC<PreviewProps> = ({
 
         <RegionReview
           key={previewUrl}
+          tools={tools}
           regions={regions}
           size={imgSize}
           change={change}
           excluded={excluded}
           atLimit={atLimit}
           imgRef={imgRef}
-          canvasRef={canvasRef}
         >
           <div
             className="bg-body-tertiary position-relative preview-stage"
@@ -193,7 +195,8 @@ const Preview: React.FC<PreviewProps> = ({
               </div>
             )}
             {busy && (
-              <div className="position-absolute top-50 start-50 translate-middle">
+              <div className="position-absolute top-50 start-50 translate-middle text-center">
+                {tools?.status && <div className="review-progress" role="status">{tools.status}</div>}
                 <Spinner
                   animation="border"
                   role="status"

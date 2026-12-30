@@ -45,6 +45,59 @@ describe("FaceBlur component (real implementation)", () => {
     window.requestAnimationFrame = originalRAF;
   });
 
+  it.each([
+    { full: 50, tile: 0, capped: true },
+    { full: 0, tile: 50, capped: true },
+    { full: 49, tile: 2, capped: false },
+  ])("reports the per-pass face cap for $full full and $tile tile results", async ({ full, tile, capped }) => {
+    const handle = await mountDetector();
+    const boxes = (count: number, y: number) => Array.from({ length: count }, (_, i) =>
+      ({ x: i * 16, y, w: 10, h: 10, score: 0.9 }));
+    detectFaces.mockResolvedValueOnce(boxes(full, 400)).mockResolvedValueOnce(boxes(tile, 20));
+    for (let i = 1; i < 9; i++) detectFaces.mockResolvedValueOnce([]);
+    await handle.run();
+    await handle.deepScan!();
+    expect(handle.getDetections()).toHaveLength(full + tile);
+    expect(handle.reachedLimit!()).toBe(capped);
+    handle.reset();
+    expect(handle.reachedLimit!()).toBe(false);
+  });
+
+  it("draws both face ellipses and toggles them together under the original index", async () => {
+    const handle = await mountDetector();
+    const first = { x: 40, y: 40, w: 60, h: 60, score: 0.95 };
+    // The first tile maps 960 pixels to 390 original pixels.
+    const second = { x: 128, y: 128, w: 160, h: 160, score: 0.8 };
+    detectFaces.mockResolvedValueOnce([first]).mockResolvedValueOnce([second]);
+    for (let i = 1; i < 9; i++) detectFaces.mockResolvedValueOnce([]);
+    await handle.run();
+    const original = blurPatchMock.mock.calls[0]!.slice(2);
+    await handle.deepScan!();
+    expect(handle.getDetections()).toHaveLength(1);
+    blurPatchMock.mockClear();
+    handle.redraw(new Set());
+    expect(blurPatchMock).not.toHaveBeenCalled();
+    handle.redraw(new Set([0]));
+    expect(blurPatchMock).toHaveBeenCalledTimes(2);
+    expect(blurPatchMock.mock.calls[0]!.slice(2)).toEqual(original);
+    expect(blurPatchMock.mock.calls[1]!.slice(2)).not.toEqual(original);
+  });
+
+  async function mountDetector() {
+    const { default: FaceBlur } = await vi.importActual<typeof import("@/components/FaceBlur")>("@/components/FaceBlur");
+    const ref = React.createRef<BlurHandler>();
+    const img = document.createElement("img");
+    Object.defineProperties(img, {
+      complete: { value: true }, naturalWidth: { value: 1000 }, naturalHeight: { value: 1000 },
+    });
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 1000;
+    render(<FaceBlur ref={ref} imgRef={{ current: img }} canvasRef={{ current: canvas }}
+      opts={{ modelSize: 640, confThresh: 0.66, blurStrength: 40, featherPx: 5, setPerfReport: vi.fn() }}
+    />);
+    return ref.current!;
+  }
+
   it("runs ONNX detection path, redraws, and exposes imperative API", async () => {
     loadFaceModel.mockResolvedValueOnce(undefined);
     detectFaces.mockResolvedValueOnce([
@@ -153,6 +206,20 @@ describe("FaceBlur component (real implementation)", () => {
     handleRef.current?.redraw(new Set([1]));
     expect(blurPatchMock).toHaveBeenCalledTimes(1);
     expect(handleRef.current?.getDetections()).toHaveLength(2);
+
+    const progress = vi.fn();
+    expect(handle?.reachedLimit?.()).toBe(false);
+    for (let i = 0; i < 8; i++) detectFaces.mockResolvedValueOnce([]);
+    detectFaces.mockResolvedValueOnce([{ x: 240, y: 240, w: 120, h: 120, score: 0.93 }]);
+    await handle?.deepScan?.(progress);
+    expect(progress).toHaveBeenLastCalledWith(9, 9);
+    expect(handle?.reachedLimit?.()).toBe(false);
+    const merged = handle?.getDetections();
+    expect(merged).toHaveLength(3);
+    expect(merged?.[2]).toMatchObject({ x: 566, y: 366, w: 39, h: 39 });
+    detectFaces.mockResolvedValueOnce([]).mockRejectedValueOnce(new Error("Tile failed"));
+    await expect(handle?.deepScan?.()).rejects.toThrow("Tile failed");
+    expect(handle?.getDetections()).toEqual(merged);
 
     act(() => {
       handleRef.current?.reset();
