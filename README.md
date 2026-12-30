@@ -2,11 +2,28 @@
 
 Blur faces and license plates before sharing a photo. Choose who stays visible, check the result and download a separate copy. **Your photo stays in your browser.**
 
-[**Open Photo Privacy Scrubber**](https://dtaberer.github.io/photo-privacy/) · [Watch the 48-second walkthrough](https://dtaberer.github.io/photo-privacy/walkthrough/photo-privacy.mp4) · [How we solved the tricky parts](#engineering-challenges) · [Run locally](#run-locally)
+[**Open Photo Privacy Scrubber**](https://dtaberer.github.io/photo-privacy/) · [Try a sample](#try-a-sample) · [Watch the 48-second walkthrough](https://dtaberer.github.io/photo-privacy/walkthrough/photo-privacy.mp4) · [How we solved the tricky parts](#engineering-challenges) · [Run locally](#run-locally)
 
 ![The full app showing a London crossing with 36 redactions, numbered boxes and separate controls for faces and plates](.github/screenshots/london.jpg)
 
 *The walkthrough uses synthetic photos and shortens the wait for detection. You can follow every step with the sound off. The soundtrack pairs “No Gravity” by [Newc42](https://newc-42.itch.io/spacewave) ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)) with soft clicks on Scrub Image and Download.*
+
+## Try a sample
+
+Try the same synthetic photos we used to test the app. Open a photo below, copy the image and paste it into [Photo Privacy Scrubber](https://dtaberer.github.io/photo-privacy/). You can also save it and drag the file into the app. Select **Scrub Image** to start.
+
+| Original photo (PNG) | What to try |
+| --- | --- |
+| [London crossing](.github/samples/crossing.png?raw=true) | Start here to recreate the scene above. Zoom in on the cars behind the taxi and check which plates Deep Scan found. |
+| [Football stadium](.github/samples/stadium.png?raw=true) | In Crowd mode, use **Select area** to review one section of the stands. |
+| [Four friends at a café](.github/samples/cafe.png?raw=true) | Select one face card to reveal a friend. Select it again to restore the blur. |
+| [Three cars by the sea](.github/samples/cars.png?raw=true) | Check all three plates and try different blur strengths. |
+| [Hikers beside a car](.github/samples/hikers.png?raw=true) | Adjust face and plate settings independently. |
+| [Friends beside a yellow hatchback](.github/samples/hatchback.png?raw=true) | Toggle a face using its numbered box and watch the matching card change. |
+| [London shopping street](.github/samples/street.png?raw=true) | Lower plate confidence and check whether any new boxes cover reflections. |
+| [Empty office courtyard](.github/samples/courtyard.png?raw=true) | Check for false positives. There are no faces or plates to hide. |
+
+**Before sharing**, zoom in and check the whole photo. Small or obscured faces and plates can escape detection.
 
 ## Features
 
