@@ -75,7 +75,3 @@ export type DetectorKind = "face" | "plate";
 
 /** Nullable helper. */
 export type Maybe<T> = T | null | undefined;
-
-// Re-exports (opt-in): add here if you later want to expose component handles centrally.
-// export type { CanvasHandle } from "@/components/Canvas";
-// export type { PlateRedactorHandle } from "@/components/PlateRedactor";

@@ -49,11 +49,6 @@ export default function Demo({ disabled = false }: { disabled?: boolean }) {
             />
           )}
           {failed && <p role="status">Video unavailable. Follow the steps below.</p>}
-          {!failed && (
-            <small className="d-block mt-2">
-              Soft instrumental music and two light clicks. All instructions appear on screen.
-            </small>
-          )}
           <details open={failed || undefined} className="mt-2">
             <summary>Read the walkthrough</summary>
             <ol className="mt-2">

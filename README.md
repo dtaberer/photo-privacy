@@ -14,8 +14,7 @@ Blur faces and license plates before sharing a photo. Choose who stays visible, 
 - **Independent controls.** Enable faces and plates separately. Adjust **Blur Strength**, **Edge Softness** and **Confidence** for each. Raising confidence can leave more details visible.
 - **Individual review.** Select a numbered box or its matching card to reveal one subject. Select it again to restore the blur.
 - **Crowd mode.** Zoom, pan, filter and sort detections. Use **Select area** to change a group across multiple pages.
-- **Manual redaction.** Drag a rectangle over a missed detail or enter its left, top, width and height in pixels and choose **Add cover**. Press Escape to cancel coordinate entry. Use **Remove M1** to undo the first cover. Covers survive rescans of the same photo.
-- **Clean downloads.** Save a JPEG or PNG with `-redacted` added to its name. The copy includes the selected blurs and manual covers. Cards, labels and boxes stay in the editor.
+- **Clean downloads.** Save a JPEG or PNG with `-redacted` added to its name. The copy includes the selected blurs. Cards, labels and boxes stay in the editor.
 
 ## Reviewing a busy street
 
@@ -51,7 +50,7 @@ With more than 20 active detections, Crowd mode shows 12 cards per page, largest
 Area and bulk actions apply across all pages and sizes of the selected type. **Clear area** removes the rectangle and keeps your edits.
 
 > [!IMPORTANT]
-> **Check the whole photo before sharing.** The count covers only detected regions. Small, distant or partially hidden details may be missed. Hide the boxes, zoom in and cover anything sensitive. Review any download warnings and check the saved copy.
+> **Check the whole photo before sharing.** The count covers only detected regions. Small, distant or partially hidden details may be missed. Hide the boxes and zoom in. If a sensitive detail remains visible, redact it in another editor before sharing. Review any download warnings and check the saved copy.
 
 ## Engineering challenges
 

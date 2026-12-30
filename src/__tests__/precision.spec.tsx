@@ -74,86 +74,23 @@ describe("precision redaction", () => {
     expect(mergeFaces([], tiles)).toEqual([{ ...big, score: 0.95, masks: [small, big] }]);
   });
 
-  it("previews and applies an in-bounds keyboard cover in photo coordinates at 2x zoom", () => {
-    const add = vi.fn();
-    const { container } = render(
-      <RegionReview size={{ w: 800, h: 400 }} regions={[]} change={vi.fn()}
-        imgRef={{ current: null }} tools={{ manual: [], add, remove: vi.fn(), status: "" }}>
-        <div />
-      </RegionReview>,
-    );
-    const toggle = screen.getByRole("button", { name: "Manual redaction" });
-    fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
-    fireEvent.click(toggle);
-    const enter = (name: string, value: string) =>
-      fireEvent.change(screen.getByRole("spinbutton", { name }), { target: { value } });
-    enter("Left", "400");
-    enter("Top", "100");
-    enter("Width", "401");
-    enter("Height", "100");
-    const submit = screen.getByRole("button", { name: "Add cover" });
-    expect(submit).toBeDisabled();
-    expect(screen.getByRole("alert")).toHaveTextContent(/inside the photo/i);
-    expect(add).not.toHaveBeenCalled();
-    enter("Width", "200");
-    expect(container.querySelector(".review-rect")).toHaveStyle({
-      left: "50%", top: "25%", width: "25%", height: "25%",
-    });
-    fireEvent.click(submit);
-    expect(add).toHaveBeenCalledWith({ x: 400, y: 100, w: 200, h: 100 });
-    expect(toggle).toHaveFocus();
-    fireEvent.click(toggle);
-    fireEvent.keyDown(screen.getByLabelText("Left"), { key: "Escape" });
-    expect(add).toHaveBeenCalledOnce();
-    expect(toggle).toHaveFocus();
-    expect(screen.queryByRole("form")).toBeNull();
-  });
-
-  it("draws a manual cover at 2x zoom with zero detections and cancels interrupted strokes", () => {
-    const add = vi.fn(),
-      remove = vi.fn();
-    const { container } = render(
+  it("keeps zoom and scan feedback available when nothing is detected", () => {
+    render(
       <RegionReview
-        size={{ w: 1000, h: 1000 }}
+        size={{ w: 800, h: 400 }}
         regions={[]}
         change={vi.fn()}
         imgRef={{ current: null }}
-        tools={{ manual: [], add, remove, status: "" }}
+        scanStatus="Deep Scan complete"
       >
         <div />
       </RegionReview>,
     );
-    const click = (name: string) =>
-      fireEvent.click(screen.getByRole("button", { name }));
-    const el = container.querySelector(".review-window")!;
-    vi.spyOn(el, "getBoundingClientRect").mockReturnValue(
-      new DOMRect(0, 0, 500, 500),
-    );
-    Object.assign(el, { setPointerCapture: vi.fn() });
-    const e = {
-      pointerId: 2,
-      isPrimary: true,
-      button: 0,
-      clientX: 200,
-      clientY: 150,
-    };
-    click("Zoom in");
-    click("Manual redaction");
-    fireEvent.pointerDown(el, e);
-    fireEvent.pointerCancel(el, e);
-    expect(add).not.toHaveBeenCalled();
-    click("Manual redaction");
-    fireEvent.pointerDown(el, e);
-    fireEvent.pointerUp(el, { ...e, clientX: 100, clientY: 50 });
-    expect(add).toHaveBeenCalledWith({
-      x: 350,
-      y: 300,
-      w: expect.closeTo(100),
-      h: expect.closeTo(100),
-    });
-    expect(screen.queryByRole("button", { name: "Deep Scan" })).toBeNull();
-    click("Zoom out");
+    expect(screen.getByRole("status")).toHaveTextContent("Deep Scan complete");
+    expect(screen.queryByRole("button", { name: "Select area" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+    expect(screen.getByText("200%")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Zoom out" }));
     expect(screen.getByRole("button", { name: "Zoom out" })).toBeDisabled();
-    expect(screen.getByText("100%")).toBeInTheDocument();
   });
 });
