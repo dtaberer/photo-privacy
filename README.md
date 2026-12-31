@@ -1,16 +1,88 @@
 # Photo Privacy Scrubber
 
-Blur faces and license plates before sharing a photo. Choose who stays visible, check the result and download a separate copy. **Your photo stays in your browser.**
+[Live Application](https://dtaberer.github.io/photo-privacy/) · [Watch Demo](https://dtaberer.github.io/photo-privacy/walkthrough/photo-privacy.mp4) · [Architecture](#system-architecture) · [Roadmap](#project-management-and-roadmap)
 
-[**Open Photo Privacy Scrubber**](https://dtaberer.github.io/photo-privacy/) · [Try a sample](#try-a-sample) · [Watch the 48-second walkthrough](https://dtaberer.github.io/photo-privacy/walkthrough/photo-privacy.mp4) · [Roadmap](#project-management-and-roadmap) · [How we solved the tricky parts](#engineering-challenges) · [Run locally](#run-locally)
+`React` `TypeScript` `ONNX Runtime Web` `WebAssembly` `Vite`
+
+Blur faces and license plates before sharing a photo. Choose who stays visible, check the result and download a separate copy. **Your photo stays in your browser.**
 
 ![The full app showing a London crossing with 36 redactions, numbered boxes and separate controls for faces and plates](.github/screenshots/london.jpg)
 
-*The walkthrough uses synthetic photos and shortens the wait for detection. You can follow every step with the sound off. The soundtrack pairs “No Gravity” by [Newc42](https://newc-42.itch.io/spacewave) ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)) with soft clicks on Scrub Image and Download.*
+[Try a sample](#try-a-sample) or watch the [extended showcase](https://dtaberer.github.io/photo-privacy/walkthrough/showcase.mp4).
+
+The demo shows the app in use and shortens the wait for detection. The extended showcase uses a recreated interface and staged detections. Both use synthetic photos and work with sound off. Music by [Newc42](https://newc-42.itch.io/spacewave), “No Gravity” ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)).
+
+## Engineering overview
+
+**How do you keep two friends visible in a stadium full of people?** The browser detects faces locally. You can [select the two fans](#crowd-mode-at-the-stadium), review the rest of the crowd and export a separate image without uploading the original.
+
+I’m [Darriane Taberer](#about-the-developer), the sole developer of Photo Privacy Scrubber. I designed the processing pipeline and review interface, integrated the models and set up automated testing and deployment. On one London street image, [Deep Scan found 36 candidates](#engineering-results) where the full-photo pass found 19.
+
+[Engineering results](#engineering-results) · [Engineering challenges](#engineering-challenges) · [Run locally](#run-locally)
+
+| Area | Implementation |
+| --- | --- |
+| Front end | React, TypeScript and Vite power the [editor](src/components/PrivacyScrubber.tsx). |
+| Computer vision | ONNX Runtime Web runs face and plate detection locally using WebAssembly. |
+| Image processing | Canvas applies Gaussian blur and feathers the edges. A [software fallback](src/components/utils/portable-blur.ts) handles browsers where native blur fails. |
+| Architecture | [Selection logic](src/components/utils/selection.ts) keeps redaction decisions independent of the order of review cards. |
+| Performance | [Deep Scan](src/components/utils/deep-scan.ts) uses overlapping tiles and merges duplicates. Processing tiles in sequence limits peak memory use. |
+| Quality assurance | Vitest covers [mask rendering](src/__tests__/precision.spec.tsx), [crowd selection](src/__tests__/RegionReview.spec.tsx) and [export safeguards](src/__tests__/PrivacyScrubber.detect.spec.tsx). |
+| Delivery | [GitHub Actions](.github/workflows/ci.yml) runs linting, type checks and tests with coverage, then builds the app and verifies the runtime files. A [separate workflow](.github/workflows/deploy-pages.yml) publishes to Pages. |
+| Product planning | [Public boards](#project-management-and-roadmap) connect epics, user stories, acceptance criteria and sprints. |
+| Workflow automation | [GitHub Projects workflows](#project-integration-and-automation) add issues to the backlog and keep board status in sync when issues close or reopen. |
+| Privacy | The [export path](architecture/decisions/006-export.md) combines the original pixels with the redaction layer. Review cards and controls stay in the editor. |
+
+## Engineering results
+
+<a id="reviewing-a-busy-street"></a>
+On the [London crossing sample](.github/samples/crossing.png?raw=true), the first pass missed the yellow plate on the silver car behind the taxi. Scanning overlapping sections picked it up without changing either confidence threshold.
+
+| Detections | Full photo alone | Full photo plus Deep Scan | Increase |
+| --- | ---: | ---: | ---: |
+| Faces | 17 | 30 | 76% |
+| Plates | 2 | 6 | 200% |
+| **Total** | **19** | **36** | **89%** |
+
+These are candidate counts on **one synthetic image** at 66% face confidence and 27% plate confidence. The percentages measure the change in counts. Measuring accuracy would require labelled images and checks for both missed and incorrect detections.
+
+[Inspect the six plates](#reviewing-one-subject-at-a-time) · [Read the trade-offs](architecture/decisions/003-deep-scan.md)
+
+## System architecture
+
+The browser downloads the app, models and runtime files. The selected photograph stays on the device throughout the following steps.
+
+```mermaid
+flowchart TD
+    A["Choose, drop or paste a photo"] --> B["React and TypeScript editor"]
+    B --> C["Prepare full photo and overlapping tiles"]
+    C --> D["ONNX Runtime Web"]
+    D --> E["Face detections"]
+    D --> F["Plate detections"]
+    E --> G["Map to original coordinates and merge overlaps"]
+    F --> G
+    G --> H["Review boxes, cards and groups"]
+    H --> I["Draw selected masks on Canvas"]
+    I --> J["Check warnings and export JPEG or PNG"]
+    B -->|Original pixels| J
+```
+
+### Architecture decision records
+
+These records explain the current design, the trade-offs and how to check each decision in the code.
+
+| Decision | Question |
+| --- | --- |
+| [ADR-001 · Browser inference](architecture/decisions/001-browser-inference.md) | Where does the photograph go? |
+| [ADR-002 · ONNX Runtime Web](architecture/decisions/002-onnx-runtime.md) | How do two detectors share a runtime? |
+| [ADR-003 · Deep Scan](architecture/decisions/003-deep-scan.md) | How does Deep Scan find smaller objects without lowering confidence? |
+| [ADR-004 · Selection state](architecture/decisions/004-selection.md) | What keeps a revealed face tied to the right person after sorting? |
+| [ADR-005 · Canvas compatibility](architecture/decisions/005-canvas-blur.md) | How does the app check that the browser actually drew the blur? |
+| [ADR-006 · Export](architecture/decisions/006-export.md) | When should the editor warn the user or block a download? |
 
 ## Try a sample
 
-Try the same synthetic photos we used to test the app. Open a photo below, copy the image and paste it into [Photo Privacy Scrubber](https://dtaberer.github.io/photo-privacy/). You can also save it and drag the file into the app. Select **Scrub Image** to start.
+Try the same synthetic photos I used to test the app. Open a photo below, copy the image and paste it into [Photo Privacy Scrubber](https://dtaberer.github.io/photo-privacy/). You can also save it and drag the file into the app. Select **Scrub Image** to start.
 
 | Original photo (PNG) | What to try |
 | --- | --- |
@@ -57,9 +129,23 @@ All image processing and AI inference will continue to take place locally within
 
 ## Project management and roadmap
 
-We plan releases and sprints in public on GitHub Projects. Each [**epic**](https://github.com/dtaberer/photo-privacy/issues?q=is%3Aissue%20label%3Aepic) describes a larger goal. **User stories** break that goal into changes people can try, and **acceptance criteria** explain how to check the result. Pull requests record the changes and their review.
+I develop and maintain Photo Privacy Scrubber independently. I’m especially grateful to **ChatGPT, my AI mentor and coding assistant**, for helping me explore design alternatives, write and debug code, and test my assumptions. I make the final decisions about what to build and how to implement it.
 
-### Explore our development
+I plan releases and sprints publicly on GitHub Projects. I break each [**epic**](https://github.com/dtaberer/photo-privacy/issues?q=is%3Aissue%20label%3Aepic) into **user stories** and write **acceptance criteria** to define how I’ll check the result. Pull requests document the changes and the checks I run before merging.
+
+### Project integration and automation
+
+I configured six views of a single GitHub project so I can plan releases, organise sprints and track bugs without maintaining separate copies of each issue. I use GitHub Projects’ built-in workflows to keep those views up to date.
+
+| Trigger | Automated action |
+| --- | --- |
+| A new issue matches the project filter or a tracked issue gains a sub-issue | Adds it to the project. |
+| An item joins the project | Sets its status to **Backlog**. |
+| I close an issue | Moves the item to **Done**. |
+| I move an issue to **Done** on the board | Closes the repository issue. |
+| I reopen an issue | Moves it to **Ready**. |
+
+### Explore the project boards
 
 | Project board | Purpose |
 | --- | --- |
@@ -72,7 +158,7 @@ We plan releases and sprints in public on GitHub Projects. Each [**epic**](https
 
 ### How the work is organised
 
-For example, the [visual design epic](https://github.com/dtaberer/photo-privacy/issues/32) starts with [PPS-101](https://github.com/dtaberer/photo-privacy/issues/46). The story asks designers to compare three layouts using the same sample photo and editing steps. That makes it easier to see how each layout handles detection, review and export.
+For example, the [visual design epic](https://github.com/dtaberer/photo-privacy/issues/32) starts with [PPS-101](https://github.com/dtaberer/photo-privacy/issues/46). The story outlines how I’ll compare three layouts using the same sample photo and editing steps. That makes it easier to see how each layout handles detection, review and export.
 
 | Area | Explore the planned work |
 | --- | --- |
@@ -83,18 +169,6 @@ For example, the [visual design epic](https://github.com/dtaberer/photo-privacy/
 | Documentation | [Guides and product presentation](https://github.com/dtaberer/photo-privacy/issues/45) |
 
 [Browse user stories](https://github.com/dtaberer/photo-privacy/issues?q=is%3Aissue%20label%3Astory) · [Review pull requests](https://github.com/dtaberer/photo-privacy/pulls) · [Contribute](CONTRIBUTING.md)
-
-## Reviewing a busy street
-
-Look behind the taxi at the silver car. The first pass missed its yellow plate. At the same 27% plate confidence and 66% face confidence, Deep Scan picked it up along with other small details.
-
-| London crossing | Faces | Plates |
-| :--- | ---: | ---: |
-| Full photo | 17 | 2 |
-| Additional detections from overlapping sections | 13 | 4 |
-| **Total for this photo** | **30** | **6** |
-
-These counts describe one test image. They do not measure accuracy. Select **License plates** to check the six candidates, then zoom in to inspect the background.
 
 ## Reviewing one subject at a time
 
@@ -126,7 +200,7 @@ Area and bulk actions apply across all pages and sizes of the selected type. **C
 
 Lowering the slider can reveal a low-scoring candidate, but it cannot recover a plate the detector never proposed. Resizing a busy street to the model input can leave a distant plate only a few pixels wide.
 
-[Deep Scan](src/components/utils/deep-scan.ts) examines up to nine overlapping sections per enabled detector. Each section gives small objects more pixels at the model input. We process sections sequentially to limit peak memory, translate the boxes back to photo coordinates and merge duplicates. The trade-off is a longer scan. Progress shows which section is running.
+[Deep Scan](src/components/utils/deep-scan.ts) examines up to nine overlapping sections per enabled detector. Each section gives small objects more pixels at the model input. The app processes sections sequentially to limit peak memory, translates the boxes back to photo coordinates and merges duplicates. The trade-off is a longer scan. Progress shows which section is running.
 
 ### Getting the face boxes and scores right
 
@@ -134,11 +208,11 @@ A café photo with four people produced five boxes. The face model already suppl
 
 ### Keeping the right person blurred
 
-Sorting a crowd or moving a confidence slider can change which card appears first. We [track each choice](src/components/utils/selection.ts) by detection type and original index within the scan. The preview and export use the same selected regions, so sorting by size cannot move a reveal from one person to another.
+Sorting a crowd or moving a confidence slider can change which card appears first. The app [tracks each choice](src/components/utils/selection.ts) by detection type and original index within the scan. The preview and export use the same selected regions, so sorting by size cannot move a reveal from one person to another.
 
 ### Drawing blur consistently across browsers
 
-Some browsers accept a canvas filter setting without drawing the expected blur. We [test the rendered pixels](src/components/utils/portable-blur.ts) on a small canvas. If the test fails, the app blurs the affected patch in software. The [export step](src/components/PrivacyScrubber.tsx) combines the original photo with the redaction layer, keeping the review interface out of the file.
+Some browsers accept a canvas filter setting without drawing the expected blur. The app [tests the rendered pixels](src/components/utils/portable-blur.ts) on a small canvas. If the test fails, the app blurs the affected patch in software. The [export step](src/components/PrivacyScrubber.tsx) combines the original photo with the redaction layer, keeping the review interface out of the file.
 
 ## Run locally
 
@@ -168,6 +242,16 @@ React and TypeScript provide the interface. ONNX Runtime Web runs detection in t
 [CI results](https://github.com/dtaberer/photo-privacy/actions/workflows/ci.yml) · [Test coverage](https://app.codecov.io/gh/dtaberer/photo-privacy) · [Pages deployments](https://github.com/dtaberer/photo-privacy/actions/workflows/deploy-pages.yml)
 
 For GitHub Pages, choose **GitHub Actions** as the publishing source in **Settings → Pages**. The [deployment workflow](.github/workflows/deploy-pages.yml) builds the site, generates the coverage files and publishes the contents of `docs/` on pushes to `main` or `master`.
+
+## About the developer
+
+I’m **Darriane Taberer**, a senior software engineer specialising in full-stack development, cloud infrastructure and application modernisation. My work supporting US federal government teams has included secure document management, accessibility and delivery automation.
+
+Photo Privacy Scrubber is my independent project. It combines applied computer vision with an interface that lets people check exactly what they’re about to share.
+
+**I’m open to senior software engineering and technical leadership opportunities in the United States and the United Kingdom.**
+
+[LinkedIn](https://www.linkedin.com/in/dtaberer/) · [GitHub](https://github.com/dtaberer)
 
 ## License
 
