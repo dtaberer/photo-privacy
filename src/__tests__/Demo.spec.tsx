@@ -10,15 +10,15 @@ describe("Video walkthrough", () => {
     return screen.getByLabelText(/how to redact/i);
   }
 
-  it("loads the local video only after a click", () => {
+  it("loads the showcase only after a click", () => {
     render(<Demo />);
     expect(document.querySelector("video")).toBeNull();
     const player = launch();
     expect(player).toHaveAttribute("controls");
     expect((player as HTMLVideoElement).muted).toBe(false);
     expect(player).toHaveAttribute("playsinline");
-    expect(screen.getByText("Photo Privacy in 48 seconds")).toBeInTheDocument();
-    expect(player).toHaveAttribute("src", import.meta.env.BASE_URL + "walkthrough/photo-privacy.mp4");
+    expect(screen.getByText("Photo Privacy Scrubber demo")).toBeInTheDocument();
+    expect(player).toHaveAttribute("src", import.meta.env.BASE_URL + "walkthrough/showcase.mp4");
   });
 
   it.each([
@@ -46,8 +46,8 @@ describe("Video walkthrough", () => {
     expect(screen.getByRole("status")).toHaveTextContent(/unavailable/i);
     const steps = document.querySelector("details");
     expect(steps).toHaveAttribute("open");
-    expect(steps).toHaveTextContent(/Deep Scan.*License plates.*Blur Strength.*faded card/i);
-    expect(steps).toHaveTextContent(/Crowd mode.*Select area.*Reveal inside.*Download.*visible IDs/i);
+    expect(steps).toHaveTextContent(/Deep Scan.*Hide boxes.*Show boxes.*Blur Strength.*Edge Softness.*detection card/i);
+    expect(steps).toHaveTextContent(/Crowd mode.*Select area.*Reveal inside.*Redact inside.*Clear area.*Download.*without the detection boxes or cards/i);
   });
 
   it("respects the busy state", () => {
