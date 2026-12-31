@@ -57,9 +57,11 @@ All image processing and AI inference will continue to take place locally within
 
 ## Project management and roadmap
 
-[Explore the epics](https://github.com/dtaberer/photo-privacy/issues?q=is%3Aissue%20label%3Aepic) · [Browse user stories](https://github.com/dtaberer/photo-privacy/issues?q=is%3Aissue%20label%3Astory) · [Review pull requests](https://github.com/dtaberer/photo-privacy/pulls) · [Contribute](CONTRIBUTING.md)
+[Product Roadmap](https://github.com/users/dtaberer/projects/1/views/5) · [Development Board](https://github.com/users/dtaberer/projects/1/views/1) · [Sprint Board](https://github.com/users/dtaberer/projects/1/views/4)
 
-We use GitHub Projects to plan releases and sprints. Each **epic** describes a larger goal. **User stories** break that goal into changes people can try, and **acceptance criteria** explain how to check the result. Pull requests record the changes and their review.
+[Product Backlog](https://github.com/users/dtaberer/projects/1/views/2) · [Epic Tracker](https://github.com/users/dtaberer/projects/1/views/3) · [Bug Tracker](https://github.com/users/dtaberer/projects/1/views/6)
+
+We use GitHub Projects to plan releases and sprints. Each [**epic**](https://github.com/dtaberer/photo-privacy/issues?q=is%3Aissue%20label%3Aepic) describes a larger goal. **User stories** break that goal into changes people can try, and **acceptance criteria** explain how to check the result. Pull requests record the changes and their review.
 
 For example, the [visual design epic](https://github.com/dtaberer/photo-privacy/issues/32) starts with [PPS-101](https://github.com/dtaberer/photo-privacy/issues/46). The story asks designers to compare three layouts using the same sample photo and editing steps. That makes it easier to see how each layout handles detection, review and export.
 
@@ -70,6 +72,8 @@ For example, the [visual design epic](https://github.com/dtaberer/photo-privacy/
 | AI and performance | [Processing feedback](https://github.com/dtaberer/photo-privacy/issues/39), [sensitive text](https://github.com/dtaberer/photo-privacy/issues/42) and [screen detection](https://github.com/dtaberer/photo-privacy/issues/57) |
 | Access and usability | [Responsive design and accessibility](https://github.com/dtaberer/photo-privacy/issues/41), [offline use](https://github.com/dtaberer/photo-privacy/issues/43) and [batch processing](https://github.com/dtaberer/photo-privacy/issues/44) |
 | Documentation | [Guides and product presentation](https://github.com/dtaberer/photo-privacy/issues/45) |
+
+[Browse user stories](https://github.com/dtaberer/photo-privacy/issues?q=is%3Aissue%20label%3Astory) · [Review pull requests](https://github.com/dtaberer/photo-privacy/pulls) · [Contribute](CONTRIBUTING.md)
 
 ## Reviewing a busy street
 
