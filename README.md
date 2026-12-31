@@ -2,7 +2,7 @@
 
 Blur faces and license plates before sharing a photo. Choose who stays visible, check the result and download a separate copy. **Your photo stays in your browser.**
 
-[**Open Photo Privacy Scrubber**](https://dtaberer.github.io/photo-privacy/) · [Try a sample](#try-a-sample) · [Watch the 48-second walkthrough](https://dtaberer.github.io/photo-privacy/walkthrough/photo-privacy.mp4) · [How we solved the tricky parts](#engineering-challenges) · [Run locally](#run-locally)
+[**Open Photo Privacy Scrubber**](https://dtaberer.github.io/photo-privacy/) · [Try a sample](#try-a-sample) · [Watch the 48-second walkthrough](https://dtaberer.github.io/photo-privacy/walkthrough/photo-privacy.mp4) · [Roadmap](#project-management-and-roadmap) · [How we solved the tricky parts](#engineering-challenges) · [Run locally](#run-locally)
 
 ![The full app showing a London crossing with 36 redactions, numbered boxes and separate controls for faces and plates](.github/screenshots/london.jpg)
 
@@ -55,7 +55,21 @@ Planned enhancements include:
 
 All image processing and AI inference will continue to take place locally within the user's browser.
 
-Follow the development of Privacy Studio through [EPIC-01 — Visual Identity & Design System](https://github.com/dtaberer/photo-privacy/issues/32).
+## Project management and roadmap
+
+[Explore the epics](https://github.com/dtaberer/photo-privacy/issues?q=is%3Aissue%20label%3Aepic) · [Browse user stories](https://github.com/dtaberer/photo-privacy/issues?q=is%3Aissue%20label%3Astory) · [Review pull requests](https://github.com/dtaberer/photo-privacy/pulls) · [Contribute](CONTRIBUTING.md)
+
+We use GitHub Projects to plan releases and sprints. Each **epic** describes a larger goal. **User stories** break that goal into changes people can try, and **acceptance criteria** explain how to check the result. Pull requests record the changes and their review.
+
+For example, the [visual design epic](https://github.com/dtaberer/photo-privacy/issues/32) starts with [PPS-101](https://github.com/dtaberer/photo-privacy/issues/46). The story asks designers to compare three layouts using the same sample photo and editing steps. That makes it easier to see how each layout handles detection, review and export.
+
+| Area | Explore the planned work |
+| --- | --- |
+| Editing experience | [Workspace](https://github.com/dtaberer/photo-privacy/issues/33), [image comparison](https://github.com/dtaberer/photo-privacy/issues/34) and [keyboard shortcuts](https://github.com/dtaberer/photo-privacy/issues/38) |
+| Redaction and export | [Detection review](https://github.com/dtaberer/photo-privacy/issues/35), [manual tools](https://github.com/dtaberer/photo-privacy/issues/36), [privacy presets](https://github.com/dtaberer/photo-privacy/issues/37) and [export checks](https://github.com/dtaberer/photo-privacy/issues/40) |
+| AI and performance | [Processing feedback](https://github.com/dtaberer/photo-privacy/issues/39), [sensitive text](https://github.com/dtaberer/photo-privacy/issues/42) and [screen detection](https://github.com/dtaberer/photo-privacy/issues/57) |
+| Access and usability | [Responsive design and accessibility](https://github.com/dtaberer/photo-privacy/issues/41), [offline use](https://github.com/dtaberer/photo-privacy/issues/43) and [batch processing](https://github.com/dtaberer/photo-privacy/issues/44) |
+| Documentation | [Guides and product presentation](https://github.com/dtaberer/photo-privacy/issues/45) |
 
 ## Reviewing a busy street
 
