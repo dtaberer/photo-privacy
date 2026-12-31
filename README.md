@@ -30,6 +30,7 @@ I’m [Darriane Taberer](#about-the-developer), the sole developer of Photo Priv
 | Quality assurance | Vitest covers [mask rendering](src/__tests__/precision.spec.tsx), [crowd selection](src/__tests__/RegionReview.spec.tsx) and [export safeguards](src/__tests__/PrivacyScrubber.detect.spec.tsx). |
 | Delivery | [GitHub Actions](.github/workflows/ci.yml) runs linting, type checks and tests with coverage, then builds the app and verifies the runtime files. A [separate workflow](.github/workflows/deploy-pages.yml) publishes to Pages. |
 | Product planning | [Public boards](#project-management-and-roadmap) connect epics, user stories, acceptance criteria and sprints. |
+| Workflow automation | [GitHub Projects workflows](#project-integration-and-automation) add issues to the backlog and keep board status in sync when issues close or reopen. |
 | Privacy | The [export path](architecture/decisions/006-export.md) combines the original pixels with the redaction layer. Review cards and controls stay in the editor. |
 
 ## Engineering results
@@ -131,6 +132,18 @@ All image processing and AI inference will continue to take place locally within
 I develop and maintain Photo Privacy Scrubber independently. I’m especially grateful to **ChatGPT, my AI mentor and coding assistant**, for helping me explore design alternatives, write and debug code, and test my assumptions. I make the final decisions about what to build and how to implement it.
 
 I plan releases and sprints publicly on GitHub Projects. I break each [**epic**](https://github.com/dtaberer/photo-privacy/issues?q=is%3Aissue%20label%3Aepic) into **user stories** and write **acceptance criteria** to define how I’ll check the result. Pull requests document the changes and the checks I run before merging.
+
+### Project integration and automation
+
+I configured six views of a single GitHub project so I can plan releases, organise sprints and track bugs without maintaining separate copies of each issue. I use GitHub Projects’ built-in workflows to keep those views up to date.
+
+| Trigger | Automated action |
+| --- | --- |
+| A new issue matches the project filter or a tracked issue gains a sub-issue | Adds it to the project. |
+| An item joins the project | Sets its status to **Backlog**. |
+| I close an issue | Moves the item to **Done**. |
+| I move an issue to **Done** on the board | Closes the repository issue. |
+| I reopen an issue | Moves it to **Ready**. |
 
 ### Explore the project boards
 
