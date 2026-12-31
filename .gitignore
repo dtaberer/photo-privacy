@@ -17,3 +17,10 @@ yarn-error.log*
 .idea/
 # App artifacts
 scrubbed*.jpg
+
+# Generated Pages build and local test report
+/docs/
+/test-report.junit.xml
+
+# Windows download metadata
+*:Zone.Identifier
