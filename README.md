@@ -1,20 +1,16 @@
 # Photo Privacy Scrubber
 
-[![CI](https://github.com/dtaberer/photo-privacy/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/dtaberer/photo-privacy/actions/workflows/ci.yml)
-[![Line coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fdtaberer.github.io%2Fphoto-privacy%2Fbadges%2Flines.json)](https://app.codecov.io/gh/dtaberer/photo-privacy)
-[![React](https://img.shields.io/badge/React-20232a?logo=react)](package.json)
-[![TypeScript](https://img.shields.io/badge/TypeScript-3178c6?logo=typescript&logoColor=white)](tsconfig.json)
-[![ONNX Runtime Web](https://img.shields.io/badge/ONNX_Runtime_Web-155e75)](src/ort-setup.ts)
-[![MIT or Apache 2.0](https://img.shields.io/badge/Licence-MIT_or_Apache_2.0-475569)](#license)
-[![Live app](https://img.shields.io/badge/Open-live_app-087f6b)](https://dtaberer.github.io/photo-privacy/)
+[Live Application](https://dtaberer.github.io/photo-privacy/) · [Watch Demo](https://dtaberer.github.io/photo-privacy/walkthrough/photo-privacy.mp4) · [Architecture](#system-architecture) · [Roadmap](#project-management-and-roadmap)
+
+`React` `TypeScript` `ONNX Runtime Web` `WebAssembly` `Vite`
 
 Blur faces and license plates before sharing a photo. Choose who stays visible, check the result and download a separate copy. **Your photo stays in your browser.**
 
-[**Open Photo Privacy Scrubber**](https://dtaberer.github.io/photo-privacy/) · [Try a sample](#try-a-sample) · [48-second walkthrough](https://dtaberer.github.io/photo-privacy/walkthrough/photo-privacy.mp4) · [Extended showcase (2:26)](https://dtaberer.github.io/photo-privacy/walkthrough/showcase.mp4)
-
 ![The full app showing a London crossing with 36 redactions, numbered boxes and separate controls for faces and plates](.github/screenshots/london.jpg)
 
-The short walkthrough shows the app with detection waits shortened. The extended showcase illustrates the interactions with a recreated interface and staged detections. Both use synthetic photos and work with sound off. Music by [Newc42](https://newc-42.itch.io/spacewave), “No Gravity” ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)).
+[Try a sample](#try-a-sample) or watch the [extended showcase (2:26)](https://dtaberer.github.io/photo-privacy/walkthrough/showcase.mp4).
+
+The 48-second demo shows the app with detection waits shortened. The extended showcase uses a recreated interface and staged detections. Both use synthetic photos and work with sound off. Music by [Newc42](https://newc-42.itch.io/spacewave), “No Gravity” ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)).
 
 ## Engineering overview
 
@@ -22,7 +18,7 @@ The short walkthrough shows the app with detection waits shortened. The extended
 
 I’m [Darriane Taberer](#about-the-developer). I designed the processing pipeline and review interface, integrated the models and set up automated testing and deployment. On one London street image, [Deep Scan found 36 candidates](#engineering-results) where the full-photo pass found 19.
 
-[Architecture](#system-architecture) · [Engineering results](#engineering-results) · [Engineering challenges](#engineering-challenges) · [Roadmap](#project-management-and-roadmap) · [Run locally](#run-locally)
+[Engineering results](#engineering-results) · [Engineering challenges](#engineering-challenges) · [Run locally](#run-locally)
 
 | Area | Implementation |
 | --- | --- |
