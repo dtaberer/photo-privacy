@@ -1,6 +1,6 @@
 # Photo Privacy Scrubber
 
-[Live Application](https://dtaberer.github.io/photo-privacy/) · [Watch Demo](https://dtaberer.github.io/photo-privacy/walkthrough/photo-privacy.mp4) · [Architecture](#system-architecture) · [Roadmap](#project-management-and-roadmap)
+[Live Application](https://dtaberer.github.io/photo-privacy/) · [Watch Demo](https://dtaberer.github.io/photo-privacy/walkthrough/showcase.mp4) · [Architecture](#system-architecture) · [Roadmap](#project-management-and-roadmap)
 
 `React` `TypeScript` `ONNX Runtime Web` `WebAssembly` `Vite`
 
@@ -8,9 +8,9 @@ Blur faces and license plates before sharing a photo. Choose who stays visible, 
 
 ![The full app showing a London crossing with 36 redactions, numbered boxes and separate controls for faces and plates](.github/screenshots/london.jpg)
 
-[Try a sample](#try-a-sample) or watch the [extended showcase](https://dtaberer.github.io/photo-privacy/walkthrough/showcase.mp4).
+[Try a sample](#try-a-sample) or watch the [short walkthrough](https://dtaberer.github.io/photo-privacy/walkthrough/photo-privacy.mp4).
 
-The demo shows the app in use and shortens the wait for detection. The extended showcase uses a recreated interface and staged detections. Both use synthetic photos and work with sound off. Music by [Newc42](https://newc-42.itch.io/spacewave), “No Gravity” ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)).
+The main demo illustrates the editing workflow with a recreated interface and staged detections. The short walkthrough shows the app in use with detection waits shortened. Both use synthetic photos and work with sound off. Music by [Newc42](https://newc-42.itch.io/spacewave), “No Gravity” ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)).
 
 ## Engineering overview
 
