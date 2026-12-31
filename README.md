@@ -16,7 +16,7 @@ The 48-second demo shows the app with detection waits shortened. The extended sh
 
 **How do you keep two friends visible in a stadium full of people?** The browser detects faces locally. You can [select the two fans](#crowd-mode-at-the-stadium), review the rest of the crowd and export a separate image without uploading the original.
 
-I’m [Darriane Taberer](#about-the-developer). I designed the processing pipeline and review interface, integrated the models and set up automated testing and deployment. On one London street image, [Deep Scan found 36 candidates](#engineering-results) where the full-photo pass found 19.
+I’m [Darriane Taberer](#about-the-developer), the sole developer of Photo Privacy Scrubber. I designed the processing pipeline and review interface, integrated the models and set up automated testing and deployment. On one London street image, [Deep Scan found 36 candidates](#engineering-results) where the full-photo pass found 19.
 
 [Engineering results](#engineering-results) · [Engineering challenges](#engineering-challenges) · [Run locally](#run-locally)
 
@@ -74,14 +74,14 @@ These records explain the current design, the trade-offs and how to check each d
 | --- | --- |
 | [ADR-001 · Browser inference](architecture/decisions/001-browser-inference.md) | Where does the photograph go? |
 | [ADR-002 · ONNX Runtime Web](architecture/decisions/002-onnx-runtime.md) | How do two detectors share a runtime? |
-| [ADR-003 · Deep Scan](architecture/decisions/003-deep-scan.md) | How can we find smaller objects without lowering confidence? |
+| [ADR-003 · Deep Scan](architecture/decisions/003-deep-scan.md) | How does Deep Scan find smaller objects without lowering confidence? |
 | [ADR-004 · Selection state](architecture/decisions/004-selection.md) | What keeps a revealed face tied to the right person after sorting? |
-| [ADR-005 · Canvas compatibility](architecture/decisions/005-canvas-blur.md) | How do we know the browser actually drew the blur? |
+| [ADR-005 · Canvas compatibility](architecture/decisions/005-canvas-blur.md) | How does the app check that the browser actually drew the blur? |
 | [ADR-006 · Export](architecture/decisions/006-export.md) | When should the editor warn the user or block a download? |
 
 ## Try a sample
 
-Try the same synthetic photos we used to test the app. Open a photo below, copy the image and paste it into [Photo Privacy Scrubber](https://dtaberer.github.io/photo-privacy/). You can also save it and drag the file into the app. Select **Scrub Image** to start.
+Try the same synthetic photos I used to test the app. Open a photo below, copy the image and paste it into [Photo Privacy Scrubber](https://dtaberer.github.io/photo-privacy/). You can also save it and drag the file into the app. Select **Scrub Image** to start.
 
 | Original photo (PNG) | What to try |
 | --- | --- |
@@ -128,9 +128,11 @@ All image processing and AI inference will continue to take place locally within
 
 ## Project management and roadmap
 
-We plan releases and sprints in public on GitHub Projects. Each [**epic**](https://github.com/dtaberer/photo-privacy/issues?q=is%3Aissue%20label%3Aepic) describes a larger goal. **User stories** break that goal into changes people can try, and **acceptance criteria** explain how to check the result. Pull requests record the changes and their review.
+I develop and maintain Photo Privacy Scrubber independently. I’m especially grateful to **ChatGPT, my AI mentor and coding assistant**, for helping me explore design alternatives, write and debug code, and test my assumptions. I make the final decisions about what to build and how to implement it.
 
-### Explore our development
+I plan releases and sprints publicly on GitHub Projects. I break each [**epic**](https://github.com/dtaberer/photo-privacy/issues?q=is%3Aissue%20label%3Aepic) into **user stories** and write **acceptance criteria** to define how I’ll check the result. Pull requests document the changes and the checks I run before merging.
+
+### Explore the project boards
 
 | Project board | Purpose |
 | --- | --- |
@@ -143,7 +145,7 @@ We plan releases and sprints in public on GitHub Projects. Each [**epic**](https
 
 ### How the work is organised
 
-For example, the [visual design epic](https://github.com/dtaberer/photo-privacy/issues/32) starts with [PPS-101](https://github.com/dtaberer/photo-privacy/issues/46). The story asks designers to compare three layouts using the same sample photo and editing steps. That makes it easier to see how each layout handles detection, review and export.
+For example, the [visual design epic](https://github.com/dtaberer/photo-privacy/issues/32) starts with [PPS-101](https://github.com/dtaberer/photo-privacy/issues/46). The story outlines how I’ll compare three layouts using the same sample photo and editing steps. That makes it easier to see how each layout handles detection, review and export.
 
 | Area | Explore the planned work |
 | --- | --- |
@@ -185,7 +187,7 @@ Area and bulk actions apply across all pages and sizes of the selected type. **C
 
 Lowering the slider can reveal a low-scoring candidate, but it cannot recover a plate the detector never proposed. Resizing a busy street to the model input can leave a distant plate only a few pixels wide.
 
-[Deep Scan](src/components/utils/deep-scan.ts) examines up to nine overlapping sections per enabled detector. Each section gives small objects more pixels at the model input. We process sections sequentially to limit peak memory, translate the boxes back to photo coordinates and merge duplicates. The trade-off is a longer scan. Progress shows which section is running.
+[Deep Scan](src/components/utils/deep-scan.ts) examines up to nine overlapping sections per enabled detector. Each section gives small objects more pixels at the model input. The app processes sections sequentially to limit peak memory, translates the boxes back to photo coordinates and merges duplicates. The trade-off is a longer scan. Progress shows which section is running.
 
 ### Getting the face boxes and scores right
 
@@ -193,11 +195,11 @@ A café photo with four people produced five boxes. The face model already suppl
 
 ### Keeping the right person blurred
 
-Sorting a crowd or moving a confidence slider can change which card appears first. We [track each choice](src/components/utils/selection.ts) by detection type and original index within the scan. The preview and export use the same selected regions, so sorting by size cannot move a reveal from one person to another.
+Sorting a crowd or moving a confidence slider can change which card appears first. The app [tracks each choice](src/components/utils/selection.ts) by detection type and original index within the scan. The preview and export use the same selected regions, so sorting by size cannot move a reveal from one person to another.
 
 ### Drawing blur consistently across browsers
 
-Some browsers accept a canvas filter setting without drawing the expected blur. We [test the rendered pixels](src/components/utils/portable-blur.ts) on a small canvas. If the test fails, the app blurs the affected patch in software. The [export step](src/components/PrivacyScrubber.tsx) combines the original photo with the redaction layer, keeping the review interface out of the file.
+Some browsers accept a canvas filter setting without drawing the expected blur. The app [tests the rendered pixels](src/components/utils/portable-blur.ts) on a small canvas. If the test fails, the app blurs the affected patch in software. The [export step](src/components/PrivacyScrubber.tsx) combines the original photo with the redaction layer, keeping the review interface out of the file.
 
 ## Run locally
 
