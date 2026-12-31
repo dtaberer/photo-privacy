@@ -57,11 +57,20 @@ All image processing and AI inference will continue to take place locally within
 
 ## Project management and roadmap
 
-[Product Roadmap](https://github.com/users/dtaberer/projects/1/views/5) · [Development Board](https://github.com/users/dtaberer/projects/1/views/1) · [Sprint Board](https://github.com/users/dtaberer/projects/1/views/4)
+We plan releases and sprints in public on GitHub Projects. Each [**epic**](https://github.com/dtaberer/photo-privacy/issues?q=is%3Aissue%20label%3Aepic) describes a larger goal. **User stories** break that goal into changes people can try, and **acceptance criteria** explain how to check the result. Pull requests record the changes and their review.
 
-[Product Backlog](https://github.com/users/dtaberer/projects/1/views/2) · [Epic Tracker](https://github.com/users/dtaberer/projects/1/views/3) · [Bug Tracker](https://github.com/users/dtaberer/projects/1/views/6)
+### Explore our development
 
-We use GitHub Projects to plan releases and sprints. Each [**epic**](https://github.com/dtaberer/photo-privacy/issues?q=is%3Aissue%20label%3Aepic) describes a larger goal. **User stories** break that goal into changes people can try, and **acceptance criteria** explain how to check the result. Pull requests record the changes and their review.
+| Project board | Purpose |
+| --- | --- |
+| 🗺️ [Product Roadmap](https://github.com/users/dtaberer/projects/1/views/5) | See which capabilities are planned for future releases. |
+| 📋 [Product Backlog](https://github.com/users/dtaberer/projects/1/views/2) | Browse user stories and their priorities. |
+| 🧩 [Epic Tracker](https://github.com/users/dtaberer/projects/1/views/3) | Check how many stories are complete for each epic. |
+| 📊 [Development Board](https://github.com/users/dtaberer/projects/1/views/1) | Follow individual tasks from backlog to completion. |
+| 🏃 [Sprint Board](https://github.com/users/dtaberer/projects/1/views/4) | See which tasks are assigned to each sprint. |
+| 🐛 [Bug Tracker](https://github.com/users/dtaberer/projects/1/views/6) | Track reported bugs and their resolution. |
+
+### How the work is organised
 
 For example, the [visual design epic](https://github.com/dtaberer/photo-privacy/issues/32) starts with [PPS-101](https://github.com/dtaberer/photo-privacy/issues/46). The story asks designers to compare three layouts using the same sample photo and editing steps. That makes it easier to see how each layout handles detection, review and export.
 
